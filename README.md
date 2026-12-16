@@ -1,1 +1,60 @@
-# plataforma-certificados
+# Plataforma de certificados
+
+Emisión y validación digital de diplomas, certificados y constancias a nombre de varias entidades
+(Sprinteam, Dojo Evolve o las que se registren). Cada documento lleva folio único, código QR de validación
+y una firma digital (HMAC) que detecta si alguien alteró sus datos.
+
+## Funciones
+
+- **Entidades emisoras**: registro público con logo, color, prefijo de folio y correo. Se administran desde el panel.
+- **Firmantes por entidad**: nombre, cargo y firma (imagen subida, prefabricada en 3 estilos manuscritos, o ninguna).
+  Cada documento lleva 1 o 2 firmas elegidas al emitir; nombre y cargo quedan congelados en el documento.
+- **Emisión**: individual, pegando una lista o **subiendo un Excel (.xlsx) o CSV** con vista previa y validación
+  (nombres vacíos, correos inválidos o repetidos). Plantillas descargables. Hasta 2000 titulares por emisión.
+- **Horas opcionales**: si el programa las indica aparecen en el documento; si no, la línea se omite.
+- **Página del documento** (destino del QR): estado de validez, vista, PDF, «Agregar a mi perfil de LinkedIn»,
+  publicar en LinkedIn, X, Facebook, WhatsApp y copiar enlace.
+- **Correo**: el PDF se envía solo al titular o a la entidad emisora (la página muestra la pista enmascarada).
+  En emisiones masivas los correos salen en segundo plano.
+- **Revocar / reactivar** documentos, búsqueda y estadísticas en el panel. API JSON de validación.
+
+## Arrancar en local
+
+```bash
+npm install
+ADMIN_PASSWORD=una-clave BASE_URL=http://localhost:3000 npm start
+```
+
+Requiere Node 22.5+ (usa `node:sqlite`, sin dependencias nativas). Sin SMTP configurado, los correos se guardan
+como `.eml` en `data/outbox`. Al primer arranque se crean Sprinteam y Dojo Evolve con un diploma de ejemplo.
+
+## Rutas
+
+| Ruta | Para qué |
+|---|---|
+| `/` | Verificar por folio y lista de entidades |
+| `/entidades` | Registro público de entidades emisoras |
+| `/v/:folio` | Página del documento (destino del QR) |
+| `/v/:folio/pdf` | PDF (`?ver=1` para verlo en el navegador) |
+| `/api/verificar/:folio` | Validación en JSON |
+| `/admin` | Panel (HTTP Basic): documentos, búsqueda, reenviar, revocar |
+| `/admin/emitir` | Emisión individual o masiva (Excel/CSV) |
+| `/admin/entidades` | Entidades y sus firmantes |
+
+## Configuración
+
+Ver `.env.example`. En producción son importantes:
+
+- `BASE_URL`: dominio público; va dentro del QR, así que cambiarlo no actualiza los QR ya emitidos.
+- `ADMIN_USER` / `ADMIN_PASSWORD`: acceso al panel.
+- `CERT_SECRET`: llave de la firma digital. **No cambiarla** después de emitir: los documentos dejarían de validar.
+- `DATA_DIR`: carpeta de la base SQLite, logos, firmas y llave; ponla fuera de la carpeta de la app y respáldala.
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`: envío real de correo.
+  El nombre visible del remitente es el de cada entidad.
+
+## Despliegue
+
+Corre como app Node.js (Express, archivo de entrada `server.js`, sin paso de compilación). En Hostinger se
+publica como sitio Node.js con las variables anteriores configuradas en el sitio.
+
+Las fuentes manuscritas de `public/fonts` (Great Vibes, Dancing Script, Allura) tienen licencia SIL OFL.
