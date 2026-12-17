@@ -1,24 +1,19 @@
 // Vistas HTML renderizadas en servidor (sin motor de plantillas).
 const { signersFor } = require('./db');
-const { hoursLabel, esc, formatDate, maskEmail, shareLinks, hasLogo, BASE_URL, SIGNATURE_FONTS, signatureFont, signatureKind } = require('./util');
+const { hoursLabel, esc, formatDate, maskEmail, shareLinks, hasLogo, BASE_URL, SIGNATURE_FONTS, SIGNATURE_COLORS, signatureFont, signatureColor, signatureKind } = require('./util');
 
 const { LOGO_MARK } = require('./brand');
-const { layout, setViewer, alert, ASSET_V } = require('./layout');
+const { layout, setViewer, getViewer, alert, ASSET_V } = require('./layout');
 const site = require('./views-site');
 const legal = require('./views-legal');
 const adm = require('./views-admin');
+const certHtml = require('./cert-html');
 
 // Enlaces externos escritos sin protocolo ("www.empresa.com") se volvían relativos al sitio
 const extUrl = (u) => (!u ? '' : /^https?:\/\//i.test(u) ? u : `https://${u}`);
 const fileUrl = (f) => `/logos/${encodeURIComponent(f)}`;
 
 const signatureUrl = (e) => `/logos/${encodeURIComponent(e.signature_file)}`;
-function signatureHtml(e) {
-  const kind = signatureKind(e);
-  if (kind === 'image') return `<img class="sig-img" src="${signatureUrl(e)}" alt="Firma">`;
-  if (kind === 'generated') return `<span class="sig-text font-${signatureFont(e)}">${esc(e.signer_name)}</span>`;
-  return '';
-}
 
 const logoUrl = (e) => (hasLogo(e) ? `/logos/${encodeURIComponent(e.logo_file)}` : null);
 const logoImg = (e, cls = '') => (logoUrl(e)
@@ -106,31 +101,8 @@ ${programs.length ? `<section class="p-section" data-reveal><h2>Programas certif
 }
 
 
-// Pie del diploma: 1 firma + fecha + QR, o 2 firmas + QR con la fecha encima
-function certFoot(cert, entity) {
-  const signers = signersFor(cert, entity).slice(0, 2);
-  const sigBlock = (s) => `<div class="sig"><div class="sig-mark">${signatureHtml(s)}</div><span></span><b>${esc(s.signer_name || entity.name)}</b><small>${esc(s.signer_title || '')}</small></div>`;
-  const date = `<div class="date">${esc(entity.city ? entity.city + ', ' : '')}${formatDate(cert.issued_at)}</div>`;
-  const qr = (withDate) => `<div class="qr">${withDate ? date : ''}<img src="/v/${encodeURIComponent(cert.code)}/qr.png" alt="QR de validación"><b>Folio: ${esc(cert.code)}</b></div>`;
-  if (signers.length >= 2) return `<div class="cert-foot two">${signers.map(sigBlock).join('')}${qr(true)}</div>`;
-  return `<div class="cert-foot">${sigBlock(signers[0] || { signer_name: entity.name })}${date}${qr(false)}</div>`;
-}
-
-function certificateArt(cert, entity) {
-  return `<div class="cert" style="--c:${esc(entity.color)}">
-  <div class="cert-inner">
-    <div class="cert-logo">${logoImg(entity)}</div>
-    <div class="cert-type">${esc(cert.type.toUpperCase())}</div>
-    <div class="cert-small">${esc(entity.name)} otorga el presente ${esc(cert.type.toLowerCase())} a</div>
-    <div class="cert-name">${esc(cert.recipient_name)}</div>
-    <div class="cert-small">por haber concluido satisfactoriamente</div>
-    <div class="cert-course">${esc(cert.course)}</div>
-    ${cert.hours > 0 ? `<div class="cert-small">con una duración total de <b class="accent">${hoursLabel(cert.hours)}</b></div>` : ''}
-    ${cert.description ? `<div class="cert-desc">${esc(cert.description)}</div>` : ''}
-    ${certFoot(cert, entity)}
-  </div>
-</div>`;
-}
+// Diploma con la plantilla del documento (misma geometría que el PDF)
+const certificateArt = (cert, entity) => certHtml.certificateArt(cert, entity, { signers: signersFor(cert, entity) });
 
 function certificatePage(cert, entity, { signatureOk, flash, smtpReady }) {
   const links = shareLinks(cert, entity);
@@ -146,7 +118,7 @@ function certificatePage(cert, entity, { signatureOk, flash, smtpReady }) {
 <meta property="og:description" content="${esc(`${cert.type} emitido por ${entity.name}. Folio ${cert.code}. Verificable en línea.`)}">
 <meta property="og:url" content="${esc(links.url)}">${img ? `\n<meta property="og:image" content="${esc(img)}">` : ''}
 <meta name="twitter:card" content="summary">`;
-  return layout({ title: `${cert.type} · ${cert.recipient_name} · ${entity.name}`, head, body: `
+  return layout({ title: `${cert.type} · ${cert.recipient_name} · ${entity.name}`, head, bodyClass: 'cert-page', body: `
 ${flash ? `<p class="alert ${flash.ok ? 'ok' : 'bad'}">${esc(flash.msg)}</p>` : ''}
 <section class="status ${valid ? 'ok' : 'bad'}">
   <div class="status-icon">${valid ? '✓' : '✕'}</div>
@@ -256,28 +228,43 @@ ${usageAll ? adm.usageTable(usageAll) : ''}
   </td></tr>`).join('') || `<tr><td colspan="${isAdmin ? 8 : 7}" class="muted">Sin resultados</td></tr>`}</tbody></table></div>` });
 }
 
+// Galería de plantillas de una empresa (también se pide por fetch al cambiar de empresa)
+const galleryFor = (entity, selected) => certHtml.templateGallery(entity, signersFor({}, entity), selected);
+
 function adminIssue(entities, flash, results = [], signers = []) {
   const today = new Date().toISOString().slice(0, 10);
-  return layout({ admin: true, active: 'emitir', title: 'Emitir diplomas', body: `
+  const first = entities[0];
+  return layout({ admin: true, active: 'emitir', title: 'Emitir diplomas', bodyClass: 'issue-page', body: `
 <h1>Emitir diplomas y certificados</h1>
 ${flash ? `<p class="alert ${flash.ok ? 'ok' : 'bad'}">${esc(flash.msg)}</p>` : ''}
 ${results.length ? `<div class="panel"><h2>Emitidos</h2><ul>${results.map((r) => `<li><a href="/v/${encodeURIComponent(r.code)}"><code>${esc(r.code)}</code></a> — ${esc(r.recipient_name)} ${r.mail ? `<small class="muted">(${esc(r.mail)})</small>` : ''}</li>`).join('')}</ul></div>` : ''}
-<form class="form panel" method="post" action="/admin/emitir">
+<form class="form issue-form" method="post" action="/admin/emitir">
+  <section class="panel step"><h2><span class="step-no">1</span> Datos del documento</h2>
   <div class="cols">
-    <label>Entidad emisora<select name="entity_id" required ${entities.length === 1 ? 'data-single' : ''}>${entities.map((e) => `<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select></label>
-    <label>Tipo<select name="type"><option>Diploma</option><option>Certificado</option><option>Constancia</option></select></label>
+    <label>Entidad emisora<select name="entity_id" required ${entities.length === 1 ? 'data-single' : ''} data-entity-select>${entities.map((e) => `<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select></label>
+    <label>Tipo<select name="type" data-live="type"><option>Diploma</option><option>Certificado</option><option>Constancia</option></select></label>
   </div>
-  <label>Programa / curso<input name="course" required placeholder="Programa de Agilidad y Scrum Master"></label>
+  <label>Programa / curso<input name="course" required placeholder="Programa de Agilidad y Scrum Master" data-live="course"></label>
   <div class="cols">
-    <label>Horas (opcional)<input type="number" name="hours" min="1" max="5000" placeholder="Ej. 112 — vacío si no aplica"></label>
+    <label>Horas (opcional)<input type="number" name="hours" min="1" max="5000" placeholder="Ej. 112 — vacío si no aplica" data-live="hours"></label>
     <label>Fecha de emisión<input type="date" name="issued_at" value="${today}" required></label>
   </div>
   <label>Descripción breve (opcional)<input name="description" maxlength="160" placeholder="Temas o competencias acreditadas"></label>
   <fieldset class="sigset" data-signer-picker>
     <legend>Firman el documento (máximo 2)</legend>
     ${signers.map((s) => `<label class="check" data-entity="${s.entity_id}"><input type="checkbox" name="signer_ids" value="${s.id}" ${s.is_default ? 'checked data-default' : ''}> <b>${esc(s.signer_name)}</b> <span class="muted">${esc(s.signer_title || '')}</span></label>`).join('')}
-    <p class="muted tiny" data-no-signers hidden>Esta entidad no tiene firmantes. Agrégalos en Entidades.</p>
+    <p class="muted tiny" data-no-signers hidden>Esta entidad no tiene firmantes. Agrégalos en ${getViewer() && getViewer().role === 'admin' ? 'Empresas' : 'Mi empresa'}.</p>
   </fieldset>
+  </section>
+
+  <section class="panel step" data-tpl-picker>
+    <div class="row between"><h2><span class="step-no">2</span> Diseño <small class="muted">· 50 plantillas</small></h2><span class="pill" data-tpl-label></span></div>
+    <div class="tpl-preview" data-tpl-preview aria-live="polite"></div>
+    <p class="muted tiny">Vista previa con tus datos. El PDF se genera con este mismo diseño. Las firmas que se ven son las predeterminadas de la empresa.</p>
+    <div data-tpl-gallery>${first ? galleryFor(first) : ''}</div>
+  </section>
+
+  <section class="panel step"><h2><span class="step-no">3</span> Titulares</h2>
   <div class="import-box" data-import>
     <div>
       <b>Carga masiva desde Excel o CSV</b>
@@ -288,30 +275,38 @@ ${results.length ? `<div class="panel"><h2>Emitidos</h2><ul>${results.map((r) =>
   </div>
   <div data-import-result hidden></div>
   <label>Titulares — uno por línea: <code>Nombre completo, correo</code> <span class="muted" data-count></span>
-    <textarea name="recipients" rows="8" required placeholder="Ana Sofía Ramírez, ana@correo.com&#10;Luis Pérez, luis@correo.com"></textarea></label>
+    <textarea name="recipients" rows="8" required placeholder="Ana Sofía Ramírez, ana@correo.com&#10;Luis Pérez, luis@correo.com" data-live="recipients"></textarea></label>
   <label class="check"><input type="checkbox" name="send" value="1" checked> Enviar por correo a cada titular al emitir</label>
-  <button class="btn primary" data-issue-btn>Emitir</button>
+  <button class="btn primary big" data-issue-btn>Emitir</button>
+  </section>
 </form>` });
 }
 
 function signatureFields(e) {
   const mode = e ? e.signature_mode || 'generated' : 'generated';
   const font = e ? signatureFont(e) : 'great-vibes';
+  const color = e ? signatureColor(e) : SIGNATURE_COLORS[0][0];
   const name = e && e.signer_name ? e.signer_name : 'Nombre de quien firma';
-  return `<fieldset class="sigset" data-sigset>
+  const modes = [['generated', 'Estilo de letra'], ['draw', 'Dibujarla'], ['image', 'Subir imagen'], ['none', 'Sin firma']];
+  return `<fieldset class="sigset" data-sigset style="--sig:${color}">
     <legend>Firma en el diploma</legend>
-    <div class="sig-modes">
-      <label class="check"><input type="radio" name="signature_mode" value="generated" ${mode === 'generated' ? 'checked' : ''}> Firma prefabricada (con el nombre de quien firma)</label>
-      <label class="check"><input type="radio" name="signature_mode" value="image" ${mode === 'image' ? 'checked' : ''}> Subir imagen de la firma</label>
-      <label class="check"><input type="radio" name="signature_mode" value="none" ${mode === 'none' ? 'checked' : ''}> Sin firma (solo la línea)</label>
-    </div>
+    <div class="seg" role="radiogroup" aria-label="Tipo de firma">${modes.map(([v, l]) => `<label><input type="radio" name="signature_mode" value="${v}" ${mode === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
     <div class="sig-opt" data-for="generated">
       <div class="font-choices">${Object.entries(SIGNATURE_FONTS).map(([key, f]) => `
         <label class="font-choice"><input type="radio" name="signature_font" value="${key}" ${font === key ? 'checked' : ''}>
-          <span class="sig-text font-${key}" data-sig-preview>${esc(name)}</span><small>${f.label}</small></label>`).join('')}
+          <span class="fc-art"><span class="sig-text font-${key}" data-sig-preview>${esc(name)}</span>
+          <svg class="fc-fl" viewBox="0 0 100 14" preserveAspectRatio="none" aria-hidden="true"><path d="M3 8 C 30 15, 70 -2, 97 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></span>
+          <small>${f.label}</small></label>`).join('')}
       </div>
-      <p class="muted tiny">Se escribe con el campo «Nombre» del firmante.</p>
+      <label class="check"><input type="checkbox" name="signature_flourish" value="1" ${e && e.signature_flourish ? 'checked' : ''}> Agregar rúbrica (un trazo curvo bajo la firma)</label>
     </div>
+    <div class="sig-opt" data-for="draw">
+      <div class="sig-pad"><canvas width="900" height="300" data-sig-pad aria-label="Área para dibujar la firma"></canvas>
+        <span class="pad-hint" data-pad-hint>Firma aquí con el dedo, el mouse o una pluma digital</span><span class="pad-line"></span></div>
+      <div class="row between"><span class="muted tiny">Se guarda como imagen transparente y se usa en todos sus documentos.</span><button type="button" class="btn small" data-pad-clear>Borrar y volver a firmar</button></div>
+      <input type="hidden" name="signature_drawn">
+    </div>
+    <div class="sig-ink" role="radiogroup" aria-label="Color de tinta"><span class="muted tiny">Tinta:</span>${SIGNATURE_COLORS.map(([c, l]) => `<label class="swatch" title="${l}"><input type="radio" name="signature_color" value="${c}" ${color === c ? 'checked' : ''}><i style="background:${c}"></i><span>${l}</span></label>`).join('')}</div>
     <div class="sig-opt" data-for="image">
       ${e && e.signature_file ? `<p class="muted tiny">Firma actual:</p><img class="sig-current" src="${signatureUrl(e)}" alt="Firma actual">` : ''}
       <label>Imagen de la firma (PNG con fondo transparente, recomendado)<input type="file" name="signature" accept="image/png,image/jpeg"></label>
@@ -381,5 +376,5 @@ ${entities.map((e) => `<details class="panel" ${entities.length === 1 ? 'open' :
 ${isAdmin ? `<details class="panel"><summary><b>+ Registrar nueva empresa</b></summary>${form(null)}</details>` : ''}` });
 }
 
-module.exports = { setViewer, entityProfile, certificatePage, notFound, adminDashboard, adminIssue, adminEntities,
+module.exports = { setViewer, galleryFor, entityProfile, certificatePage, notFound, adminDashboard, adminIssue, adminEntities,
   ...site, ...legal, ...adm.views };

@@ -1,0 +1,2 @@
+CertiAval en http://localhost:3999
+ℹ Sin SMTP: los correos se guardan en data/outbox (modo demo).

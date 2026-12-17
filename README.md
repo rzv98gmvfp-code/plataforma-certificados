@@ -91,3 +91,10 @@ npm run build:client
 - **Textos legales:** `/privacidad` y `/terminos`. Los datos del responsable (razón social, domicilio, correos) se capturan en **Ajustes**. Son un texto base y deben revisarse con un abogado.
 - **Portada:** `/`, con un video hecho en Remotion (`client/LandingHero.jsx`) y animaciones de Motion.
 - **Logo:** está en `public/brand/`. Incluye el símbolo, el logo completo y el favicon.
+
+## Plantillas y firmas
+
+- **50 plantillas** (`src/templates.js`): 10 diseños × 5 paletas (una usa los colores de la empresa). Cada diseño se define con trazos SVG sobre la hoja A4 (842 × 595 pt), así el PDF (`src/pdf.js`) y la vista web (`src/cert-html.js`) se ven iguales.
+- Se elige en **Emitir** con vista previa en vivo; la plantilla se guarda por documento y la empresa recuerda la última usada. En **Corregir** se puede cambiar el diseño sin afectar el folio ni la validez (la plantilla no forma parte de la firma digital).
+- **Firmas**: 18 estilos de letra manuscrita, 4 colores de tinta, rúbrica opcional, firma dibujada a mano en el panel (se guarda como PNG transparente) o imagen subida.
+- Fuentes con licencia libre (OFL / Apache) en `public/fonts`; las licencias están en `public/fonts/licencias`.

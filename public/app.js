@@ -92,3 +92,117 @@ if (menuBtn) {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') set(false); });
   document.querySelectorAll('#menu a').forEach((a) => a.addEventListener('click', () => set(false)));
 }
+
+// Galería de plantillas: filtros, selección y vista previa en vivo con los datos del formulario
+document.querySelectorAll('[data-tpl-picker]').forEach((picker) => {
+  const form = picker.closest('form');
+  const gallery = picker.querySelector('[data-tpl-gallery]');
+  const preview = picker.querySelector('[data-tpl-preview]');
+  const label = picker.querySelector('[data-tpl-label]');
+  const val = (n) => (form.querySelector(`[data-live="${n}"]`) || {}).value || '';
+
+  const fill = (root) => {
+    if (!root) return;
+    const type = val('type') || 'Diploma';
+    const course = val('course').trim();
+    const hours = parseInt(val('hours'), 10);
+    const first = val('recipients').split(/\r?\n/).map((l) => l.split(/[,;\t]/)[0].trim()).find(Boolean);
+    root.querySelectorAll('[data-f="type"]').forEach((el) => (el.textContent = type.toUpperCase()));
+    root.querySelectorAll('[data-f="type-l"]').forEach((el) => (el.textContent = type.toLowerCase()));
+    if (course) root.querySelectorAll('[data-f="course"]').forEach((el) => (el.textContent = course));
+    if (first) root.querySelectorAll('[data-f="name"]').forEach((el) => (el.textContent = first));
+    root.querySelectorAll('[data-f="hours"]').forEach((el) => {
+      el.hidden = !(hours > 0);
+      if (hours > 0) el.querySelector('b').textContent = `${hours} ${hours === 1 ? 'hora' : 'horas'}`;
+    });
+    // El nombre se reduce si no cabe en una línea, igual que en el PDF
+    root.querySelectorAll('[data-f="name"]').forEach((el) => {
+      if (!el.dataset.fs) el.dataset.fs = el.style.fontSize; // tamaño original (calc) calculado en el servidor
+      el.style.fontSize = el.dataset.fs;
+      let px = parseFloat(getComputedStyle(el).fontSize);
+      while (el.scrollWidth > el.clientWidth + 1 && px > 8) { px -= 1; el.style.fontSize = `${px}px`; }
+    });
+  };
+
+  const refresh = () => {
+    const checked = gallery.querySelector('input[name=template]:checked');
+    if (!checked) return;
+    const card = checked.closest('.tpl-card');
+    if (label) label.textContent = card.title;
+    if (preview) {
+      preview.innerHTML = '';
+      const art = card.querySelector('.cert').cloneNode(true);
+      preview.appendChild(art);
+      requestAnimationFrame(() => fill(art));
+    }
+  };
+
+  const bind = () => {
+    gallery.querySelectorAll('.chips').forEach((group) => group.addEventListener('click', (e) => {
+      const chip = e.target.closest('.chip'); if (!chip) return;
+      group.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c === chip));
+      const want = {};
+      gallery.querySelectorAll('.chips').forEach((g) => { want[g.dataset.filter] = g.querySelector('.chip.on').dataset.v; });
+      gallery.querySelectorAll('.tpl-card').forEach((c) => {
+        c.hidden = (want.layout && c.dataset.layout !== want.layout) || (want.palette && c.dataset.palette !== want.palette);
+      });
+    }));
+    refresh();
+  };
+  gallery.addEventListener('change', (e) => { if (e.target.name === 'template') refresh(); });
+  bind();
+
+  form.querySelectorAll('[data-live]').forEach((el) => el.addEventListener('input', () => fill(preview && preview.querySelector('.cert'))));
+  // Al cambiar de empresa se pide su galería (logo, colores y firmas propias)
+  const sel = form.querySelector('[data-entity-select]');
+  if (sel) sel.addEventListener('change', async () => {
+    const cur = gallery.querySelector('input[name=template]:checked');
+    const r = await fetch(`/admin/plantillas?entity=${sel.value}&sel=${cur ? cur.value : ''}`);
+    if (r.ok) { gallery.innerHTML = await r.text(); bind(); }
+  });
+});
+
+// Firmas: color de tinta en las vistas previas y área para dibujar la firma
+document.querySelectorAll('[data-sigset]').forEach((set) => {
+  set.addEventListener('change', (e) => { if (e.target.name === 'signature_color') set.style.setProperty('--sig', e.target.value); });
+  const canvas = set.querySelector('[data-sig-pad]');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const pad = canvas.parentElement;
+  const hidden = set.querySelector('[name=signature_drawn]');
+  let drawing = false, last = null, mid = null, inked = false;
+  const ink = () => (set.querySelector('[name=signature_color]:checked') || {}).value || '#1a2a5e';
+  const pos = (e) => { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) * (canvas.width / r.width), y: (e.clientY - r.top) * (canvas.height / r.height), t: e.timeStamp }; };
+  canvas.addEventListener('pointerdown', (e) => {
+    drawing = true; canvas.setPointerCapture(e.pointerId); last = pos(e); mid = last;
+    ctx.beginPath(); ctx.arc(last.x, last.y, 2.2, 0, Math.PI * 2); ctx.fillStyle = ink(); ctx.fill();
+    inked = true; pad.classList.add('has-ink');
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!drawing) return;
+    const p = pos(e);
+    const speed = Math.hypot(p.x - last.x, p.y - last.y) / Math.max(1, p.t - last.t);
+    const m = { x: (last.x + p.x) / 2, y: (last.y + p.y) / 2 };
+    ctx.strokeStyle = ink(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(2.2, Math.min(5.5, 6 - speed * 1.6)); // trazo más fino cuanto más rápido, como una pluma
+    ctx.beginPath(); ctx.moveTo(mid.x, mid.y); ctx.quadraticCurveTo(last.x, last.y, m.x, m.y); ctx.stroke();
+    last = p; mid = m;
+  });
+  const end = () => { drawing = false; };
+  canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
+  set.querySelector('[data-pad-clear]').addEventListener('click', () => { ctx.clearRect(0, 0, canvas.width, canvas.height); inked = false; pad.classList.remove('has-ink'); hidden.value = ''; });
+  // Al guardar: se recorta al trazo y se envía como PNG transparente
+  set.closest('form').addEventListener('submit', (e) => {
+    if (!set.querySelector('[value=draw]:checked')) return;
+    if (!inked) { if (!set.querySelector('.sig-current')) { e.preventDefault(); alert('Dibuja la firma antes de guardar.'); } return; }
+    const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    let x0 = width, y0 = height, x1 = 0, y1 = 0;
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      if (data[(y * width + x) * 4 + 3] > 10) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    const m = 8, w = Math.min(width, x1 - x0 + m * 2), h = Math.min(height, y1 - y0 + m * 2);
+    const out = document.createElement('canvas'); out.width = w; out.height = h;
+    out.getContext('2d').drawImage(canvas, Math.max(0, x0 - m), Math.max(0, y0 - m), w, h, 0, 0, w, h);
+    hidden.value = out.toDataURL('image/png');
+  });
+});

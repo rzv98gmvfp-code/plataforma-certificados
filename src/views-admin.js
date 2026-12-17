@@ -28,7 +28,7 @@ function usageTable(rows) {
 }
 
 function adminCertEdit(c, entity, flash, isAdmin) {
-  return layout({ admin: true, active: 'panel', title: `Corregir ${c.code}`, body: `
+  return layout({ admin: true, active: 'panel', title: `Corregir ${c.code}`, bodyClass: 'issue-page', body: `
 <p><a href="/admin">← Documentos</a></p>
 <h1>Corregir documento <code>${esc(c.code)}</code></h1>
 ${alert(flash)}
@@ -42,6 +42,9 @@ ${alert(flash)}
   <label>Programa / curso<input name="course" value="${esc(c.course)}" required maxlength="200"></label>
   <div class="cols"><label>Horas (vacío si no aplica)<input type="number" name="hours" min="1" max="5000" value="${c.hours > 0 ? c.hours : ''}"></label>
   <label>Descripción breve<input name="description" value="${esc(c.description || '')}" maxlength="160"></label></div>
+  <details class="tpl-details" data-tpl-picker><summary><b>Diseño del documento</b> <span class="pill" data-tpl-label></span> <span class="muted tiny">Cambiarlo no afecta el folio ni la validez.</span></summary>
+    <div data-tpl-gallery>${require('./cert-html').templateGallery(entity, require('./db').signersFor(c, entity), c.template || entity.default_template)}</div>
+  </details>
   <button class="btn primary">Guardar corrección</button>
 </form>
 ${isAdmin ? `<form class="panel danger-zone" method="post" action="/admin/certificados/${c.id}/borrar" data-confirm="¿Eliminar ${esc(c.code)} para siempre? Su QR dejará de encontrarse. Si solo quieres invalidarlo, mejor revócalo.">

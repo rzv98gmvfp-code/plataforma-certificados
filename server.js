@@ -5,11 +5,12 @@ const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
 const D = require('./src/db');
+const { isTemplate } = require('./src/templates');
 const { q, createEntity, updateEntity, saveClient, deleteClient, saveSigner, issueCertificate, setStatus, logEmail, verifySignature, LOGO_DIR } = D;
 const A = require('./src/auth');
 const { renderPdf, qrPng } = require('./src/pdf');
 const { sendCertificate, sendNotice, smtpReady } = require('./src/mailer');
-const { BASE_URL } = require('./src/util');
+const { BASE_URL, SIGNATURE_FONTS, SIGNATURE_COLORS } = require('./src/util');
 const V = require('./src/views');
 const { parseList, TEMPLATE_CSV, MAX_ROWS } = require('./src/importer');
 
@@ -203,6 +204,12 @@ app.get('/admin/exportar.csv', (req, res) => {
 
 const issueView = (req, flash, results = []) => V.adminIssue(myEntities(req), flash, results, mySigners(req));
 app.get('/admin/emitir', (req, res) => res.send(issueView(req, flashFrom(req))));
+// Galería de plantillas de otra empresa (al cambiar la entidad en el formulario de emisión)
+app.get('/admin/plantillas', (req, res) => {
+  const entity = q.entity(Number(req.query.entity));
+  if (!entity || !canEntity(req, entity.id)) return res.status(404).end();
+  res.send(V.galleryFor(entity, String(req.query.sel || '')));
+});
 
 app.post('/admin/emitir', async (req, res) => {
   const b = req.body;
@@ -235,8 +242,10 @@ app.post('/admin/emitir', async (req, res) => {
       return fail(`Tu plan ${u.plan.name} permite ${u.limit} documentos por ${u.plan.period}. Te quedan ${u.remaining} y estás emitiendo ${people.length}.`);
     }
   }
+  const template = isTemplate(b.template) ? b.template : (entity.default_template || null);
   const results = people.map((p) => issueCertificate({ entity_id: entity.id, type: b.type, recipient_name: p.name,
-    recipient_email: p.email, course: b.course, hours, description: b.description, issued_at: b.issued_at, signer_ids: b.signer_ids }));
+    recipient_email: p.email, course: b.course, hours, description: b.description, issued_at: b.issued_at, signer_ids: b.signer_ids, template }));
+  if (template) D.setDefaultTemplate(entity.id, template); // la próxima emisión propone el mismo diseño
   // Los correos salen en segundo plano para que una lista grande no deje la página esperando
   if (b.send) queueEmails(results.map((c) => c.id));
   const msg = `Se emitieron ${results.length} documento(s).` + (b.send ? ' Los correos se están enviando en segundo plano; el avance se ve en el panel.' : '');
@@ -308,7 +317,8 @@ app.post('/admin/certificados/:id', loadOwnCert, (req, res) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.issued_at || ''))) return res.redirect(withMsg(back, false, 'Fecha no válida.'));
   D.updateCertificate(req.cert.id, { type: ['Diploma', 'Certificado', 'Constancia'].includes(b.type) ? b.type : req.cert.type,
     recipient_name: String(b.recipient_name).slice(0, 160), recipient_email: String(b.recipient_email), course: String(b.course).slice(0, 200),
-    hours, description: String(b.description || '').slice(0, 160), issued_at: b.issued_at });
+    hours, description: String(b.description || '').slice(0, 160), issued_at: b.issued_at,
+    template: isTemplate(b.template) ? b.template : req.cert.template });
   res.redirect(withMsg(back, true, 'Documento corregido. El folio y el QR no cambian.'));
 });
 app.post('/admin/certificados/:id/borrar', adminOnly, loadOwnCert, (req, res) => {
@@ -326,8 +336,9 @@ const upload = multer({
 });
 
 const uploadFiles = upload.fields([{ name: 'logo', maxCount: 1 }, { name: 'signature', maxCount: 1 }]);
-const SIGNATURE_MODES = ['generated', 'image', 'none'];
-const SIGNATURE_FONT_KEYS = ['great-vibes', 'dancing-script', 'allura'];
+const SIGNATURE_MODES = ['generated', 'image', 'none', 'draw'];
+const SIGNATURE_FONT_KEYS = Object.keys(SIGNATURE_FONTS);
+const SIGNATURE_COLOR_KEYS = SIGNATURE_COLORS.map(([c]) => c);
 
 // Acepta el ID (12345678) o una URL que lo contenga (linkedin.com/company/12345678/admin). Una URL con
 // nombre (linkedin.com/company/mi-empresa) no trae el ID, así que se descarta y LinkedIn usa el nombre de la entidad.
@@ -386,14 +397,28 @@ app.post('/admin/clientes/:id/borrar', (req, res) => {
   res.redirect(withMsg('/admin/entidades', true, c ? `${c.name} se quitó del perfil.` : 'No encontrada.'));
 });
 
-function signerFields(b, files = {}) {
+function signerFields(b, files = {}, cur = {}) {
   const s = {
     signer_name: String(b.signer_name || '').trim(), signer_title: String(b.signer_title || '').trim() || null,
     signature_mode: SIGNATURE_MODES.includes(b.signature_mode) ? b.signature_mode : 'generated',
     signature_font: SIGNATURE_FONT_KEYS.includes(b.signature_font) ? b.signature_font : 'great-vibes',
+    signature_color: SIGNATURE_COLOR_KEYS.includes(b.signature_color) ? b.signature_color : SIGNATURE_COLOR_KEYS[0],
+    signature_flourish: b.signature_flourish ? 1 : 0,
     is_default: b.is_default ? 1 : 0, active: b.active ? 1 : 0,
   };
   if (files.signature) s.signature_file = files.signature[0].filename;
+  // Firma dibujada en el panel: llega como PNG en base64 y se guarda como imagen
+  if (s.signature_mode === 'draw') {
+    const m = String(b.signature_drawn || '').match(/^data:image\/png;base64,([A-Za-z0-9+/=]+)$/);
+    const png = m ? Buffer.from(m[1], 'base64') : null;
+    if (png && png.length < 900 * 1024 && png.subarray(1, 4).toString() === 'PNG') {
+      s.signature_file = `${Date.now()}-${crypto.randomBytes(4).toString('hex')}.png`;
+      fs.writeFileSync(path.join(LOGO_DIR, s.signature_file), png);
+      s.signature_mode = 'image';
+    } else {
+      s.signature_mode = cur.signature_file ? 'image' : 'generated'; // sin trazo nuevo: se conserva la firma que había
+    }
+  }
   return s;
 }
 app.post('/admin/entidades/:id/firmantes', uploadFiles, (req, res) => {
@@ -405,7 +430,7 @@ app.post('/admin/entidades/:id/firmantes', uploadFiles, (req, res) => {
 });
 app.post('/admin/firmantes/:id', uploadFiles, (req, res) => {
   const cur = q.signer(Number(req.params.id));
-  const s = signerFields(req.body, req.files);
+  const s = signerFields(req.body, req.files, cur || {});
   if (!cur || !canEntity(req, cur.entity_id) || !s.signer_name) return res.redirect(withMsg('/admin/entidades', false, 'El firmante necesita nombre.'));
   saveSigner(cur.id, cur.entity_id, s);
   res.redirect(withMsg('/admin/entidades', true, `Firmante ${s.signer_name} actualizado.`));

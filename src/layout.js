@@ -1,5 +1,5 @@
 // Plantilla común de todas las páginas: encabezado, menú (según la sesión) y pie con enlaces legales.
-const { esc } = require('./util');
+const { esc, SIGNATURE_CSS } = require('./util');
 const { LOGO_MARK, WORDMARK } = require('./brand');
 const fs = require('fs');
 const path = require('path');
@@ -40,7 +40,7 @@ function layout({ title, body, head = '', admin = false, active = '', nav = '', 
 <meta name="description" content="${esc(desc)}">${head}
 <meta property="og:site_name" content="CertiAval">
 <link rel="icon" href="/public/brand/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/public/styles.css?v=${ASSET_V}"></head>
+<link rel="stylesheet" href="/public/styles.css?v=${ASSET_V}">${admin || /cert|tpl/.test(bodyClass) ? `<style>${SIGNATURE_CSS}</style>` : ''}</head>
 <body class="${bodyClass}${admin ? ' admin-page' : ''}">
 <a class="skip" href="#contenido">Saltar al contenido</a>
 <header class="topbar"><a class="brand" href="/" aria-label="CertiAval, inicio">${LOGO_MARK('hdr')}${WORDMARK}</a>

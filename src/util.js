@@ -21,12 +21,47 @@ function maskEmail(email) {
   return `${shown}@${domain}`;
 }
 
-// Estilos de firma "prefabricada" (fuentes manuscritas con licencia OFL, en public/fonts)
+// Estilos de firma "prefabricada": fuentes manuscritas con licencia libre (OFL / Apache), en public/fonts
 const SIGNATURE_FONTS = {
-  'great-vibes': { label: 'Elegante', file: 'great-vibes.woff', size: 30 },
-  'dancing-script': { label: 'Natural', file: 'dancing-script.woff', size: 26 },
-  allura: { label: 'Clásica', file: 'allura.woff', size: 32 },
+  'great-vibes': { label: 'Elegante', file: 'great-vibes.woff', family: 'Great Vibes' },
+  'dancing-script': { label: 'Natural', file: 'dancing-script.woff', family: 'Dancing Script', weight: 700 },
+  allura: { label: 'Clásica', file: 'allura.woff', family: 'Allura' },
+  sacramento: { label: 'Delicada', file: 'sacramento.woff', family: 'Sacramento' },
+  'alex-brush': { label: 'Pincel', file: 'alex-brush.woff', family: 'Alex Brush' },
+  parisienne: { label: 'Parisina', file: 'parisienne.woff', family: 'Parisienne' },
+  'pinyon-script': { label: 'Formal', file: 'pinyon-script.woff', family: 'Pinyon Script' },
+  'mr-dafoe': { label: 'Ejecutiva', file: 'mr-dafoe.woff', family: 'Mr Dafoe' },
+  'herr-von-muellerhoff': { label: 'Rápida', file: 'herr-von-muellerhoff.woff', family: 'Herr Von Muellerhoff' },
+  'mrs-saint-delafield': { label: 'Rúbrica', file: 'mrs-saint-delafield.woff', family: 'Mrs Saint Delafield' },
+  'monsieur-la-doulaise': { label: 'Ornamental', file: 'monsieur-la-doulaise.woff', family: 'Monsieur La Doulaise' },
+  satisfy: { label: 'Fluida', file: 'satisfy.woff', family: 'Satisfy' },
+  yellowtail: { label: 'Retro', file: 'yellowtail.woff', family: 'Yellowtail' },
+  'homemade-apple': { label: 'Manuscrita', file: 'homemade-apple.woff', family: 'Homemade Apple' },
+  'cedarville-cursive': { label: 'Personal', file: 'cedarville-cursive.woff', family: 'Cedarville Cursive' },
+  'la-belle-aurore': { label: 'Espontánea', file: 'la-belle-aurore.woff', family: 'La Belle Aurore' },
+  zeyada: { label: 'Trazo libre', file: 'zeyada.woff', family: 'Zeyada' },
+  caveat: { label: 'Casual', file: 'caveat.woff', family: 'Caveat', weight: 600 },
 };
+// Tamaño de cada fuente para que todas se vean de una altura parecida (según sus métricas)
+{
+  const fontkit = require('fontkit');
+  for (const f of Object.values(SIGNATURE_FONTS)) {
+    let k = 0.5;
+    try {
+      const font = fontkit.openSync(path.join(__dirname, '..', 'public', 'fonts', f.file));
+      const v = (font.xHeight + font.capHeight) / 2 / font.unitsPerEm;
+      if (v > 0.2 && v < 1) k = v;
+    } catch { /* se usa el valor medio */ }
+    f.size = Math.round((15.5 / k) * 10) / 10; // puntos en el PDF
+    f.scale = +(f.size / 30).toFixed(3); // relativo al tamaño base en la web
+  }
+}
+const SIGNATURE_COLORS = [['#1a2a5e', 'Azul tinta'], ['#111827', 'Negro'], ['#1d4ed8', 'Azul brillante'], ['#5b3a1e', 'Sepia']];
+const signatureColor = (s) => (SIGNATURE_COLORS.some(([c]) => c === s.signature_color) ? s.signature_color : '#1a2a5e');
+// CSS de las fuentes de firma (se incluye en el <head>)
+const SIGNATURE_CSS = Object.entries(SIGNATURE_FONTS).map(([k, f]) =>
+  `@font-face{font-family:"${f.family}";src:url(/public/fonts/${f.file}) format("woff");font-display:swap;${f.weight ? `font-weight:${f.weight};` : ''}}`
+  + `.font-${k}{font-family:"${f.family}",cursive;${f.weight ? `font-weight:${f.weight};` : 'font-weight:400;'}--fs:${f.scale}}`).join('');
 const FONTS_DIR = path.join(__dirname, '..', 'public', 'fonts');
 const signatureFont = (entity) => SIGNATURE_FONTS[entity.signature_font] ? entity.signature_font : 'great-vibes';
 const signaturePath = (entity) => (entity.signature_file ? path.join(LOGO_DIR, entity.signature_file) : null);
@@ -68,4 +103,4 @@ function shareLinks(cert, entity) {
   };
 }
 
-module.exports = { hoursLabel, SIGNATURE_FONTS, FONTS_DIR, signatureFont, signaturePath, signatureKind, BASE_URL, esc, formatDate, maskEmail, certUrl, logoPath, hasLogo, shareLinks };
+module.exports = { hoursLabel, SIGNATURE_FONTS, SIGNATURE_COLORS, SIGNATURE_CSS, signatureColor, FONTS_DIR, signatureFont, signaturePath, signatureKind, BASE_URL, esc, formatDate, maskEmail, certUrl, logoPath, hasLogo, shareLinks };
