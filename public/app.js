@@ -106,7 +106,7 @@ document.querySelectorAll('[data-tpl-picker]').forEach((picker) => {
     const type = val('type') || 'Diploma';
     const course = val('course').trim();
     const hours = parseInt(val('hours'), 10);
-    const first = val('recipients').split(/\r?\n/).map((l) => l.split(/[,;\t]/)[0].trim()).find(Boolean);
+    const first = val('name').trim() || val('recipients').split(/\r?\n/).map((l) => l.split(/[,;\t]/)[0].trim()).find(Boolean);
     root.querySelectorAll('[data-f="type"]').forEach((el) => (el.textContent = type.toUpperCase()));
     root.querySelectorAll('[data-f="type-l"]').forEach((el) => (el.textContent = type.toLowerCase()));
     if (course) root.querySelectorAll('[data-f="course"]').forEach((el) => (el.textContent = course));
@@ -263,4 +263,96 @@ document.querySelectorAll('[data-sigset]').forEach((set) => {
       }, 500);
     });
   });
+})();
+
+// Letra del nombre: aplica la letra elegida a la vista previa del diploma (Emitir y Corregir)
+const applyNameFont = (root, input) => {
+  if (!root) return;
+  root.querySelectorAll('[data-f="name"]').forEach((el) => {
+    if (el.dataset.orig === undefined) el.dataset.orig = el.getAttribute('style') || '';
+    el.setAttribute('style', el.dataset.orig);
+    if (input && input.value) {
+      Object.assign(el.style, { fontFamily: input.dataset.css, fontStyle: input.dataset.style, fontWeight: input.dataset.weight,
+        fontSize: `calc(var(--u) * ${input.dataset.base})`, top: `calc(var(--u) * ${input.dataset.top})` });
+    }
+    delete el.dataset.fs;
+    let px = parseFloat(getComputedStyle(el).fontSize);
+    while (el.scrollWidth > el.clientWidth + 1 && px > 8) { px -= 1; el.style.fontSize = `${px}px`; }
+  });
+};
+document.querySelectorAll('[data-tpl-picker]').forEach((picker) => {
+  const form = picker.closest('form');
+  const preview = () => picker.querySelector('[data-tpl-preview] .cert');
+  const current = () => form.querySelector('input[name=name_font]:checked');
+  form.addEventListener('change', (e) => {
+    if (e.target.name === 'name_font' || e.target.name === 'template') requestAnimationFrame(() => applyNameFont(preview(), current()));
+  });
+  form.querySelectorAll('[data-live]').forEach((el) => el.addEventListener('input', () => requestAnimationFrame(() => applyNameFont(preview(), current()))));
+  requestAnimationFrame(() => applyNameFont(preview(), current()));
+  // El enlace a Firmas sigue a la empresa elegida
+  const sel = form.querySelector('[data-entity-select]'), link = form.querySelector('[data-firmas-link]');
+  if (sel && link) sel.addEventListener('change', () => { link.href = `/admin/firmas?entidad=${sel.value}`; });
+  // Cada empresa propone su propia letra para el nombre
+  if (sel) sel.addEventListener('change', () => {
+    const want = sel.selectedOptions[0]?.dataset.nf || '';
+    const radio = form.querySelector(`input[name=name_font][value="${want}"]`);
+    if (radio) { radio.checked = true; if (want) radio.closest('details')?.setAttribute('open', ''); }
+    setTimeout(() => applyNameFont(preview(), current()), 600); // tras cargar la galería de la empresa
+  });
+});
+
+// Tamaño de la firma: etiqueta del control y escala de las muestras
+document.querySelectorAll('[data-sigset]').forEach((set) => {
+  const range = set.querySelector('[data-size-in]'), out = set.querySelector('[data-size-out]');
+  if (!range) return;
+  const show = () => { out.textContent = `${range.value} %`; set.style.setProperty('--sig-k', range.value / 100); };
+  range.addEventListener('input', show);
+  set.querySelector('[data-size-reset]').addEventListener('click', () => { range.value = 100; show(); range.dispatchEvent(new Event('change', { bubbles: true })); });
+});
+
+// Página de Firmas: vista previa del diploma mientras se edita una firma o la letra del nombre
+(() => {
+  const box = document.querySelector('[data-firmas-preview]');
+  if (!box) return;
+  let timer = null, seq = 0, active = null;
+  const trimPad = (form) => {
+    const canvas = form.querySelector('[data-sig-pad]');
+    if (!canvas || !form.querySelector('[value=draw]:checked')) return '';
+    const ctx = canvas.getContext('2d');
+    const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    let x0 = width, y0 = height, x1 = -1, y1 = -1;
+    for (let y = 0; y < height; y += 2) for (let x = 0; x < width; x += 2) {
+      if (data[(y * width + x) * 4 + 3] > 10) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    if (x1 < 0) return '';
+    const m = 8, w = Math.min(width, x1 - x0 + m * 2), h = Math.min(height, y1 - y0 + m * 2);
+    const out = document.createElement('canvas'); out.width = w; out.height = h;
+    out.getContext('2d').drawImage(canvas, Math.max(0, x0 - m), Math.max(0, y0 - m), w, h, 0, 0, w, h);
+    return out.toDataURL('image/png');
+  };
+  const update = (form) => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const body = new URLSearchParams({ entity_id: box.dataset.entity });
+      if (form && form.matches('[data-signer-form]')) {
+        for (const [k, v] of new FormData(form)) if (typeof v === 'string' && k !== 'signature_drawn' && k !== 'entity_id') body.append(k, v);
+        const drawn = trimPad(form); if (drawn) body.set('signature_drawn', drawn);
+      }
+      const nf = document.querySelector('[data-namefont-form] input[name=name_font]:checked');
+      if (nf) body.set('name_font', nf.value);
+      const mine = ++seq;
+      box.classList.add('loading');
+      try {
+        const r = await fetch('/admin/firmas/vista', { method: 'POST', body });
+        if (r.ok && mine === seq) box.innerHTML = await r.text();
+      } finally { if (mine === seq) box.classList.remove('loading'); }
+    }, 220);
+  };
+  document.querySelectorAll('[data-signer-form]').forEach((form) => {
+    const go = () => { active = form; update(form); };
+    form.addEventListener('input', go); form.addEventListener('change', go);
+    form.querySelector('[data-sig-pad]')?.addEventListener('pointerup', go);
+    form.closest('details')?.addEventListener('toggle', (e) => { if (e.target.open) go(); });
+  });
+  document.querySelector('[data-namefont-form]')?.addEventListener('change', () => update(active));
 })();

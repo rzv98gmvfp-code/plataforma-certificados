@@ -35,14 +35,18 @@ ${alert(flash)}
 <p class="muted">El folio y el QR se conservan: quien ya tenga el enlace verá los datos corregidos. Emisor: <b>${esc(entity.name)}</b> ·
 <a href="/v/${encodeURIComponent(c.code)}" target="_blank">ver documento ↗</a></p>
 <form class="form panel" method="post" action="/admin/certificados/${c.id}">
-  <div class="cols"><label>Nombre del titular<input name="recipient_name" value="${esc(c.recipient_name)}" required maxlength="160"></label>
+  <div class="cols"><label>Nombre del titular<input name="recipient_name" value="${esc(c.recipient_name)}" required maxlength="160" data-live="name"></label>
   <label>Correo del titular<input type="email" name="recipient_email" value="${esc(c.recipient_email)}" required></label></div>
-  <div class="cols"><label>Tipo<select name="type">${['Diploma', 'Certificado', 'Constancia'].map((t) => `<option ${c.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+  <div class="cols"><label>Tipo<select name="type" data-live="type">${['Diploma', 'Certificado', 'Constancia'].map((t) => `<option ${c.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
   <label>Fecha de emisión<input type="date" name="issued_at" value="${esc(c.issued_at)}" required></label></div>
-  <label>Programa / curso<input name="course" value="${esc(c.course)}" required maxlength="200"></label>
-  <div class="cols"><label>Horas (vacío si no aplica)<input type="number" name="hours" min="1" max="5000" value="${c.hours > 0 ? c.hours : ''}"></label>
+  <label>Programa / curso<input name="course" value="${esc(c.course)}" required maxlength="200" data-live="course"></label>
+  <div class="cols"><label>Horas (vacío si no aplica)<input type="number" name="hours" min="1" max="5000" value="${c.hours > 0 ? c.hours : ''}" data-live="hours"></label>
   <label>Descripción breve<input name="description" value="${esc(c.description || '')}" maxlength="160"></label></div>
-  <details class="tpl-details" data-tpl-picker><summary><b>Diseño del documento</b> <span class="pill" data-tpl-label></span> <span class="muted tiny">Cambiarlo no afecta el folio ni la validez.</span></summary>
+  <details class="tpl-details" data-tpl-picker><summary><b>Diseño y letra del nombre</b> <span class="pill" data-tpl-label></span> <span class="muted tiny">Cambiarlos no afecta el folio ni la validez.</span></summary>
+    <div class="tpl-preview" data-tpl-preview aria-live="polite"></div>
+    <h3>Letra del nombre del alumno</h3>
+    ${require('./cert-html').nameFontPicker(c.name_font || '')}
+    <h3>Plantilla</h3>
     <div data-tpl-gallery>${require('./cert-html').templateGallery(entity, require('./db').signersFor(c, entity), c.template || entity.default_template)}</div>
   </details>
   <button class="btn primary">Guardar corrección</button>

@@ -99,6 +99,13 @@ npm run build:client
 - **Firmas**: 18 estilos de letra manuscrita, 4 colores de tinta, rúbrica opcional, firma dibujada a mano en el panel (se guarda como PNG transparente) o imagen subida.
 - Fuentes con licencia libre (OFL / Apache) en `public/fonts`; las licencias están en `public/fonts/licencias`.
 
+### Firmas y letra del nombre (menú «Firmas»)
+
+- Página propia en el panel (`/admin/firmas`), con vista previa del diploma que se actualiza mientras editas.
+- Cada firmante: estilo de letra (18), dibujada o imagen, color de tinta, rúbrica y **tamaño de la firma** (60 % a 160 %).
+- **Letra del nombre del alumno:** 12 opciones (clásica, moderna, elegante, romana y 8 manuscritas) o «según la plantilla». La empresa guarda su letra preferida; al emitir y al corregir se puede elegir otra para esos documentos.
+- El QR va en la esquina inferior derecha en todas las plantillas (misma geometría en web y PDF: `footerLayout` en `src/templates.js`).
+
 ## Descarga masiva
 
 En **Documentos** cada fila vigente tiene una casilla. La barra «Descarga masiva» descarga:

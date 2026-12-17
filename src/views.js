@@ -275,7 +275,7 @@ ${results.length ? `<div class="panel"><h2>Emitidos</h2>${resultsDownload(result
 <form class="form issue-form" method="post" action="/admin/emitir">
   <section class="panel step"><h2><span class="step-no">1</span> Datos del documento</h2>
   <div class="cols">
-    <label>Entidad emisora<select name="entity_id" required ${entities.length === 1 ? 'data-single' : ''} data-entity-select>${entities.map((e) => `<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select></label>
+    <label>Entidad emisora<select name="entity_id" required ${entities.length === 1 ? 'data-single' : ''} data-entity-select>${entities.map((e) => `<option value="${e.id}" data-nf="${esc(e.default_name_font || '')}">${esc(e.name)}</option>`).join('')}</select></label>
     <label>Tipo<select name="type" data-live="type"><option>Diploma</option><option>Certificado</option><option>Constancia</option></select></label>
   </div>
   <label>Programa / curso<input name="course" required placeholder="Programa de Agilidad y Scrum Master" data-live="course"></label>
@@ -287,7 +287,8 @@ ${results.length ? `<div class="panel"><h2>Emitidos</h2>${resultsDownload(result
   <fieldset class="sigset" data-signer-picker>
     <legend>Firman el documento (máximo 2)</legend>
     ${signers.map((s) => `<label class="check" data-entity="${s.entity_id}"><input type="checkbox" name="signer_ids" value="${s.id}" ${s.is_default ? 'checked data-default' : ''}> <b>${esc(s.signer_name)}</b> <span class="muted">${esc(s.signer_title || '')}</span></label>`).join('')}
-    <p class="muted tiny" data-no-signers hidden>Esta entidad no tiene firmantes. Agrégalos en ${getViewer() && getViewer().role === 'admin' ? 'Empresas' : 'Mi empresa'}.</p>
+    <p class="muted tiny" data-no-signers hidden>Esta entidad no tiene firmantes todavía.</p>
+    <p class="tiny"><a href="/admin/firmas?entidad=${first ? first.id : ''}" data-firmas-link>Configurar firmas: estilo, tamaño y color →</a></p>
   </fieldset>
   </section>
 
@@ -295,6 +296,8 @@ ${results.length ? `<div class="panel"><h2>Emitidos</h2>${resultsDownload(result
     <div class="row between"><h2><span class="step-no">2</span> Diseño <small class="muted">· 50 plantillas</small></h2><span class="pill" data-tpl-label></span></div>
     <div class="tpl-preview" data-tpl-preview aria-live="polite"></div>
     <p class="muted tiny">Vista previa con tus datos. El PDF se genera con este mismo diseño. Las firmas que se ven son las predeterminadas de la empresa.</p>
+    <details class="nf-details" ${first && first.default_name_font ? 'open' : ''}><summary><b>Letra del nombre del alumno</b> <span class="muted tiny">· opcional</span></summary>
+      <div data-nf-wrap>${certHtml.nameFontPicker(first ? first.default_name_font : '')}</div></details>
     <div data-tpl-gallery>${first ? galleryFor(first) : ''}</div>
   </section>
 
@@ -321,8 +324,10 @@ function signatureFields(e) {
   const font = e ? signatureFont(e) : 'great-vibes';
   const color = e ? signatureColor(e) : SIGNATURE_COLORS[0][0];
   const name = e && e.signer_name ? e.signer_name : 'Nombre de quien firma';
+  const size = e && e.signature_size ? e.signature_size : 100;
+  const sizeId = `sz-${e && e.id ? e.id : 'nuevo'}`;
   const modes = [['generated', 'Estilo de letra'], ['draw', 'Dibujarla'], ['image', 'Subir imagen'], ['none', 'Sin firma']];
-  return `<fieldset class="sigset" data-sigset style="--sig:${color}">
+  return `<fieldset class="sigset" data-sigset style="--sig:${color};--sig-k:${size / 100}">
     <legend>Firma en el diploma</legend>
     <div class="seg" role="radiogroup" aria-label="Tipo de firma">${modes.map(([v, l]) => `<label><input type="radio" name="signature_mode" value="${v}" ${mode === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
     <div class="sig-opt" data-for="generated">
@@ -340,6 +345,11 @@ function signatureFields(e) {
       <div class="row between"><span class="muted tiny">Se guarda como imagen transparente y se usa en todos sus documentos.</span><button type="button" class="btn small" data-pad-clear>Borrar y volver a firmar</button></div>
       <input type="hidden" name="signature_drawn">
     </div>
+    <div class="sig-size" data-for-not="none">
+      <label for="${sizeId}">Tamaño de la firma <output data-size-out>${size} %</output></label>
+      <input id="${sizeId}" type="range" name="signature_size" min="60" max="160" step="5" value="${size}" data-size-in>
+      <div class="sig-size-scale tiny muted"><span>Más pequeña</span><button type="button" class="link tiny" data-size-reset>Normal</button><span>Más grande</span></div>
+    </div>
     <div class="sig-ink" role="radiogroup" aria-label="Color de tinta"><span class="muted tiny">Tinta:</span>${SIGNATURE_COLORS.map(([c, l]) => `<label class="swatch" title="${l}"><input type="radio" name="signature_color" value="${c}" ${color === c ? 'checked' : ''}><i style="background:${c}"></i><span>${l}</span></label>`).join('')}</div>
     <div class="sig-opt" data-for="image">
       ${e && e.signature_file ? `<p class="muted tiny">Firma actual:</p><img class="sig-current" src="${signatureUrl(e)}" alt="Firma actual">` : ''}
@@ -349,7 +359,8 @@ function signatureFields(e) {
 }
 
 function signerForm(entity, s) {
-  return `<form class="form signer" method="post" enctype="multipart/form-data" action="${s ? `/admin/firmantes/${s.id}` : `/admin/entidades/${entity.id}/firmantes`}">
+  return `<form class="form signer" method="post" enctype="multipart/form-data" action="${s ? `/admin/firmantes/${s.id}` : `/admin/entidades/${entity.id}/firmantes`}" data-signer-form>
+    <input type="hidden" name="signer_id" value="${s ? s.id : ''}"><input type="hidden" name="entity_id" value="${entity.id}">
     <div class="cols"><label>Nombre<input name="signer_name" value="${esc(s ? s.signer_name : '')}" required></label>
     <label>Cargo<input name="signer_title" value="${esc(s ? s.signer_title || '' : '')}" placeholder="Ej. Director de Negocios"></label></div>
     ${signatureFields(s)}
@@ -361,11 +372,48 @@ function signerForm(entity, s) {
 }
 
 function signersSection(entity, signers) {
-  return `<h3>Firmantes</h3>
-  <p class="muted tiny">Al emitir eliges quién firma (hasta 2). Los marcados «por defecto» se seleccionan solos.</p>
-  ${signers.map((s) => `<details class="subpanel"><summary><b>${esc(s.signer_name)}</b> <span class="muted">${esc(s.signer_title || '')}</span>
-    ${s.is_default ? '<span class="pill ok">Por defecto</span>' : ''} ${s.active ? '' : '<span class="pill">Inactivo</span>'}</summary>${signerForm(entity, s)}</details>`).join('')}
-  <details class="subpanel"><summary><b>+ Agregar firmante</b></summary>${signerForm(entity, null)}</details>`;
+  return `<div class="goto-card"><div><h3>Firmas</h3>
+    <p class="muted tiny">${signers.length ? `${signers.length} firmante(s): ${signers.map((s) => esc(s.signer_name)).join(', ')}.` : 'Aún no hay firmantes.'}
+    El estilo, el tamaño y la letra del nombre del alumno se configuran en su propia sección, con vista previa del diploma.</p></div>
+    <a class="btn" href="/admin/firmas?entidad=${entity.id}">Configurar firmas →</a></div>`;
+}
+
+// Página de firmas: firmantes (estilo, tamaño, color), letra del nombre y vista previa en vivo del diploma
+function adminSignatures({ entities, entity, signers, flash }) {
+  const isAdmin = getViewer() && getViewer().role === 'admin';
+  return layout({ admin: true, active: 'firmas', title: 'Firmas y letra del nombre', bodyClass: 'issue-page tpl-page', body: `
+<h1>Firmas y letra del nombre</h1>
+${alert(flash)}
+<p class="muted">Define cómo se ven las firmas y el nombre del alumno en los diplomas de <b>${esc(entity.name)}</b>. La vista previa se actualiza mientras editas; nada se guarda hasta que presionas Guardar.</p>
+${isAdmin && entities.length > 1 ? `<nav class="chips ent-chips" aria-label="Empresa">${entities.map((e) => `<a class="chip ${e.id === entity.id ? 'on' : ''}" href="/admin/firmas?entidad=${e.id}">${esc(e.name)}</a>`).join('')}</nav>` : ''}
+<div class="firmas-layout">
+  <aside class="panel firmas-preview">
+    <h2>Vista previa</h2>
+    <div class="tpl-preview" data-firmas-preview data-entity="${entity.id}" aria-live="polite">${signaturePreview(entity, signers.filter((s) => s.active && s.is_default).slice(0, 2), entity.default_name_font)}</div>
+    <p class="muted tiny">Diploma de muestra con el diseño que usaste por última vez. Las firmas marcadas «por defecto» aparecen solas al emitir.</p>
+  </aside>
+  <div class="firmas-main">
+    <section class="panel" id="firmantes">
+      <h2>Firmantes</h2>
+      <p class="muted tiny">Hasta 2 firmas por documento. El cambio de estilo o tamaño también se ve en los documentos ya emitidos con esa firma.</p>
+      ${signers.map((s) => `<details class="subpanel" id="firmante-${s.id}"><summary><b>${esc(s.signer_name)}</b> <span class="muted">${esc(s.signer_title || '')}</span>
+        ${s.is_default ? '<span class="pill ok">Por defecto</span>' : ''} ${s.active ? '' : '<span class="pill">Inactivo</span>'} <span class="pill">${s.signature_size || 100} %</span></summary>${signerForm(entity, s)}</details>`).join('')}
+      <details class="subpanel" ${signers.length ? '' : 'open'}><summary><b>+ Agregar firmante</b></summary>${signerForm(entity, null)}</details>
+    </section>
+    <section class="panel" id="letra">
+      <h2>Letra del nombre del alumno</h2>
+      <p class="muted tiny">Es la letra que se propone al emitir. También puedes cambiarla en cada emisión o al corregir un documento. «Según la plantilla» usa la letra propia de cada diseño.</p>
+      <form method="post" action="/admin/firmas/letra" data-namefont-form><input type="hidden" name="entity_id" value="${entity.id}">
+        ${certHtml.nameFontPicker(entity.default_name_font)}
+        <button class="btn primary">Guardar letra</button></form>
+    </section>
+  </div>
+</div>` });
+}
+function signaturePreview(entity, signers, nameFont) {
+  const sample = { code: `${entity.prefix || 'XX'}-${new Date().getFullYear()}-MUESTRA1`, type: 'Diploma', recipient_name: 'María Fernanda López Hernández',
+    course: 'Nombre del programa', hours: 40, issued_at: new Date().toISOString().slice(0, 10), name_font: nameFont || null };
+  return certHtml.certificateArt(sample, entity, { signers, qrSrc: '/public/brand/qr-muestra.png' });
 }
 
 function clientsSection(entity, clients) {
@@ -410,5 +458,5 @@ ${entities.map((e) => `<details class="panel" ${entities.length === 1 ? 'open' :
 ${isAdmin ? `<details class="panel"><summary><b>+ Registrar nueva empresa</b></summary>${form(null)}</details>` : ''}` });
 }
 
-module.exports = { setViewer, galleryFor, entityProfile, certificatePage, notFound, adminDashboard, adminIssue, adminEntities,
+module.exports = { setViewer, galleryFor, adminSignatures, signaturePreview, entityProfile, certificatePage, notFound, adminDashboard, adminIssue, adminEntities,
   ...site, ...legal, ...adm.views };

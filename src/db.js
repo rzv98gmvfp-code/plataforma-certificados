@@ -281,22 +281,29 @@ const deleteClient = (id) => db.prepare('DELETE FROM clients WHERE id = ?').run(
   const sc = db.prepare('PRAGMA table_info(signers)').all().map((c) => c.name);
   if (!sc.includes('signature_color')) db.exec("ALTER TABLE signers ADD COLUMN signature_color TEXT DEFAULT '#1a2a5e'");
   if (!sc.includes('signature_flourish')) db.exec('ALTER TABLE signers ADD COLUMN signature_flourish INTEGER NOT NULL DEFAULT 0');
+  if (!sc.includes('signature_size')) db.exec('ALTER TABLE signers ADD COLUMN signature_size INTEGER NOT NULL DEFAULT 100');
+  // Letra del nombre del titular: por documento y la preferida de cada empresa
+  const cc = db.prepare('PRAGMA table_info(certificates)').all().map((c) => c.name);
+  if (!cc.includes('name_font')) db.exec('ALTER TABLE certificates ADD COLUMN name_font TEXT');
+  const ec = db.prepare('PRAGMA table_info(entities)').all().map((c) => c.name);
+  if (!ec.includes('default_name_font')) db.exec('ALTER TABLE entities ADD COLUMN default_name_font TEXT');
 }
+const sigSize = (v) => Math.min(160, Math.max(60, Math.round((parseInt(v, 10) || 100) / 5) * 5));
 
 function saveSigner(id, entityId, s) {
   const cur = id ? q.signer(id) : {};
   const m = { ...cur, ...s };
   if (id) {
     db.prepare(`UPDATE signers SET signer_name=?, signer_title=?, signature_mode=?, signature_file=?, signature_font=?,
-      signature_color=?, signature_flourish=?, is_default=?, active=? WHERE id=?`).run(m.signer_name, m.signer_title || null, m.signature_mode || 'generated',
-      m.signature_file || null, m.signature_font || 'great-vibes', m.signature_color || '#1a2a5e', m.signature_flourish ? 1 : 0,
+      signature_color=?, signature_flourish=?, signature_size=?, is_default=?, active=? WHERE id=?`).run(m.signer_name, m.signer_title || null, m.signature_mode || 'generated',
+      m.signature_file || null, m.signature_font || 'great-vibes', m.signature_color || '#1a2a5e', m.signature_flourish ? 1 : 0, sigSize(m.signature_size),
       m.is_default ? 1 : 0, m.active ? 1 : 0, id);
     return q.signer(id);
   }
   const r = db.prepare(`INSERT INTO signers (entity_id, signer_name, signer_title, signature_mode, signature_file, signature_font,
-    signature_color, signature_flourish, is_default, active) VALUES (?,?,?,?,?,?,?,?,?,?)`).run(entityId, m.signer_name, m.signer_title || null,
+    signature_color, signature_flourish, signature_size, is_default, active) VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(entityId, m.signer_name, m.signer_title || null,
     m.signature_mode || 'generated', m.signature_file || null, m.signature_font || 'great-vibes', m.signature_color || '#1a2a5e',
-    m.signature_flourish ? 1 : 0, m.is_default ? 1 : 0, m.active === 0 ? 0 : 1);
+    m.signature_flourish ? 1 : 0, sigSize(m.signature_size), m.is_default ? 1 : 0, m.active === 0 ? 0 : 1);
   return q.signer(r.lastInsertRowid);
 }
 
@@ -308,6 +315,7 @@ function signersFor(cert, entity) {
     signature_mode: rec && rec.active !== undefined ? rec.signature_mode : 'none',
     signature_file: rec ? rec.signature_file : null, signature_font: rec ? rec.signature_font : null,
     signature_color: rec ? rec.signature_color : null, signature_flourish: rec ? rec.signature_flourish : 0,
+    signature_size: rec && rec.signature_size ? rec.signature_size : 100,
   });
   if (cert.signers_json) {
     try {
@@ -319,7 +327,7 @@ function signersFor(cert, entity) {
   return entity.signer_name ? [shape(entity, entity.signer_name, entity.signer_title)] : [];
 }
 
-function issueCertificate({ entity_id, type, recipient_name, recipient_email, course, hours, description, issued_at, signer_ids, template }) {
+function issueCertificate({ entity_id, type, recipient_name, recipient_email, course, hours, description, issued_at, signer_ids, template, name_font }) {
   const entity = q.entity(entity_id);
   if (!entity) throw new Error('Entidad emisora no encontrada');
   const ids = [].concat(signer_ids || []).map(Number).filter(Boolean);
@@ -334,9 +342,9 @@ function issueCertificate({ entity_id, type, recipient_name, recipient_email, co
   };
   cert.signature = sign(cert, entity);
   const r = db.prepare(`INSERT INTO certificates (code, entity_id, type, recipient_name, recipient_email, course, hours,
-      description, issued_at, signature, signers_json, template) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`)
+      description, issued_at, signature, signers_json, template, name_font) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .run(cert.code, entity.id, cert.type, cert.recipient_name, cert.recipient_email, cert.course, cert.hours,
-      cert.description, cert.issued_at, cert.signature, signersJson, template || null);
+      cert.description, cert.issued_at, cert.signature, signersJson, template || null, name_font || null);
   return q.cert(r.lastInsertRowid);
 }
 
@@ -437,11 +445,12 @@ function updateCertificate(id, f) {
   m.hours = parseInt(m.hours, 10) > 0 ? parseInt(m.hours, 10) : 0;
   m.signature = sign(m, entity);
   db.prepare(`UPDATE certificates SET type=?, recipient_name=?, recipient_email=?, course=?, hours=?, description=?, issued_at=?,
-    signature=?, template=? WHERE id=?`).run(m.type, m.recipient_name.trim(), m.recipient_email, m.course.trim(), m.hours,
-    (m.description || '').trim() || null, m.issued_at, m.signature, m.template || null, id);
+    signature=?, template=?, name_font=? WHERE id=?`).run(m.type, m.recipient_name.trim(), m.recipient_email, m.course.trim(), m.hours,
+    (m.description || '').trim() || null, m.issued_at, m.signature, m.template || null, m.name_font || null, id);
   return q.cert(id);
 }
 const setDefaultTemplate = (entityId, t) => db.prepare('UPDATE entities SET default_template = ? WHERE id = ?').run(t, entityId);
+const setDefaultNameFont = (entityId, f) => db.prepare('UPDATE entities SET default_name_font = ? WHERE id = ?').run(f || null, entityId);
 function deleteCertificate(id) {
   db.prepare('DELETE FROM email_log WHERE certificate_id = ?').run(id);
   db.prepare('DELETE FROM certificates WHERE id = ?').run(id);
@@ -500,5 +509,5 @@ function seed() {
 seed();
 
 module.exports = { SESSION_KEY, getSettings, saveSettings, hashPassword, checkPassword, saveUser, deleteUser, touchLogin, savePlan, deletePlan, usage,
-  saveLead, setLeadStatus, deleteLead, updateCertificate, deleteCertificate, setDefaultTemplate, resignEntity,
+  saveLead, setLeadStatus, deleteLead, updateCertificate, deleteCertificate, setDefaultTemplate, setDefaultNameFont, resignEntity,
   db, q, createEntity, updateEntity, saveClient, deleteClient, saveSigner, signersFor, issueCertificate, setStatus, logEmail, verifySignature, LOGO_DIR, DATA_DIR };

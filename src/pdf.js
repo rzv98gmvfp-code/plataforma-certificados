@@ -4,14 +4,13 @@ const QRCode = require('qrcode');
 const path = require('path');
 const { signersFor } = require('./db');
 const { hoursLabel, formatDate, certUrl, logoPath, hasLogo, SIGNATURE_FONTS, FONTS_DIR, signatureFont, signaturePath, signatureKind, signatureColor } = require('./util');
-const { resolveTemplate } = require('./templates');
+const { resolveTemplate, NAME_FONTS, nameFontKey, nameTop, footerLayout, sigScale } = require('./templates');
 
 async function qrPng(code, color = '#111111') {
   return QRCode.toBuffer(certUrl(code), { width: 600, margin: 1, errorCorrectionLevel: 'M', color: { dark: color } });
 }
 
 const TITLE_FONTS = { sans: 'Helvetica-Bold', serif: 'Times-Bold', display: 'cinzel' };
-const NAME_FONTS = { serif: 'Times-BoldItalic', sans: 'Helvetica-Bold', playfair: 'playfair', script: 'firma-great-vibes.woff' };
 
 function newDoc(info) {
   const doc = new PDFDocument({ autoFirstPage: false, margin: 0, info });
@@ -76,12 +75,14 @@ async function drawCert(doc, cert, entity) {
   const titleFont = TITLE_FONTS[T.title] || 'Helvetica-Bold';
   put(cert.type.toUpperCase(), T.title === 'display' ? 128 : 132, titleFont, T.title === 'display' ? 34 : 32, T.titleInk ? dark : C, { characterSpacing: T.title === 'display' ? 6 : 8 });
   put(`${entity.name} otorga el presente ${cert.type.toLowerCase()} a`, 180, 'Helvetica', 13, gray);
-  // Nombre: se reduce si no cabe en una línea
-  const nameFont = NAME_FONTS[T.nameFont] || 'Times-BoldItalic';
-  let nameSize = T.nameFont === 'script' ? 44 : 36;
+  // Nombre: con la letra elegida al emitir (o la de la plantilla); se reduce si no cabe en una línea
+  const nk = nameFontKey(cert, T), NF = NAME_FONTS[nk];
+  let nameFont = NF.pdf;
+  if (!nameFont) { nameFont = `nf-${nk}`; doc.registerFont(nameFont, path.join(FONTS_DIR, NF.file)); }
+  let nameSize = NF.base;
   doc.font(nameFont).fontSize(nameSize);
-  while (doc.widthOfString(cert.recipient_name) > bw && nameSize > 20) doc.fontSize(--nameSize);
-  put(cert.recipient_name, T.nameFont === 'script' ? 198 : 204 + (36 - nameSize) / 2, nameFont, nameSize, col(T.nameColor), { lineBreak: false });
+  while (doc.widthOfString(cert.recipient_name) > bw && nameSize > 18) doc.fontSize(--nameSize);
+  put(cert.recipient_name, nameTop(NF, nameSize), nameFont, nameSize, col(T.nameColor), { lineBreak: false });
   const lx = left ? x1 : cx - 190;
   doc.moveTo(lx, 252).lineTo(lx + 380, 252).lineWidth(0.8).stroke('#c9ccd3');
   put('por haber concluido satisfactoriamente', 266, 'Helvetica', 13, gray);
@@ -98,25 +99,23 @@ async function drawCert(doc, cert, entity) {
   if (cert.description) put(cert.description, yNext, 'Helvetica-Oblique', 10, gray);
 
   // Pie: firmas (1 o 2), fecha y QR. Las firmas empiezan donde empieza el texto de la plantilla.
-  const sigY = H - 128;
-  const qrSize = 92, qrX = W - 110 - qrSize, qrY = sigY - 62;
   const signers = signersFor(cert, entity);
-  const start = Math.max(70, x1 - 20);
-  const w2 = Math.min(220, (qrX - 40 - start - 25) / 2);
-  const slots = signers.length >= 2 ? [[start, w2], [start + w2 + 25, w2]] : [[left ? start : start + 40, 220]];
+  const { sigY, qrSize, qrX, qrY, slots, date } = footerLayout(T, signers.length);
   const drawSigner = (sig, x, w) => {
     const kind = signatureKind(sig);
+    const k = sigScale(sig);
     if (kind === 'image') {
-      doc.image(signaturePath(sig), x + 10, sigY - 58, { fit: [w - 20, 54], align: 'center', valign: 'bottom' });
+      const h = 54 * k;
+      doc.image(signaturePath(sig), x + 6, sigY - 4 - h, { fit: [w - 12, h], align: 'center', valign: 'bottom' });
     } else if (kind === 'generated') {
       const f = SIGNATURE_FONTS[signatureFont(sig)];
       const color = signatureColor(sig);
       doc.registerFont(`firma-${f.file}`, path.join(FONTS_DIR, f.file));
-      let size = f.size;
+      let size = f.size * k;
       doc.font(`firma-${f.file}`).fontSize(size);
       while (doc.widthOfString(sig.signer_name) > w - 16 && size > 12) doc.fontSize(--size);
       const tw = doc.widthOfString(sig.signer_name);
-      const baseY = sigY - (sig.signature_flourish ? 10 : 4);
+      const baseY = sigY - (sig.signature_flourish ? 10 : 4) - Math.max(0, k - 1) * 10; // las firmas grandes suben un poco para no tocar la línea
       doc.fillColor(color).text(sig.signer_name, x, baseY - size * 1.05, { width: w, align: 'center', lineBreak: false });
       if (sig.signature_flourish) { // rúbrica: trazo curvo bajo el nombre
         const s0 = x + w / 2 - tw / 2 - 4, s1 = x + w / 2 + tw / 2 + 12;
@@ -132,15 +131,10 @@ async function drawCert(doc, cert, entity) {
   if (signers.length) signers.slice(0, 2).forEach((sig, i) => drawSigner(sig, ...slots[i]));
   else drawSigner({ signer_name: entity.name, signer_title: '', signature_mode: 'none' }, ...slots[0]);
 
-  // Fecha: encima del QR con dos firmantes; si no, entre la firma y el QR
+  // Fecha (posición según el número de firmas, ver footerLayout)
   const place = entity.city ? `${entity.city}, ` : '';
-  doc.font('Helvetica').fontSize(10.5).fillColor(gray);
-  if (signers.length >= 2) {
-    doc.text(`${place}${formatDate(cert.issued_at)}`, qrX + qrSize / 2 - 110, qrY - 20, { width: 220, align: 'center' });
-  } else {
-    const mid = (slots[0][0] + slots[0][1] + qrX) / 2;
-    doc.fontSize(10).text(`${place}${formatDate(cert.issued_at)}`, mid - 115, sigY + 8, { width: 230, align: 'center', lineBreak: false });
-  }
+  doc.font('Helvetica').fontSize(date.size).fillColor(gray)
+    .text(`${place}${formatDate(cert.issued_at)}`, date.x, date.y, { width: date.w, align: date.align, lineBreak: false });
 
   // QR de validación (sobre blanco, para que se lea en cualquier plantilla)
   doc.save().roundedRect(qrX - 4, qrY - 4, qrSize + 8, qrSize + 8, 4).fill('#ffffff').restore();

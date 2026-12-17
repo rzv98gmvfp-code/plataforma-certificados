@@ -114,8 +114,8 @@ const LAYOUTS = [
       { d: rect(24, 24, W - 48, H - 48), stroke: 'ink', sw: 0.8, op: 0.14 },
       { d: 'M0 0 H190 L0 190 Z', fill: 'p' },
       { d: 'M0 0 H118 L0 118 Z', fill: 'a' },
-      { d: `M${W} ${H} H${W - 140} L${W} ${H - 140} Z`, fill: 'p' },
-      { d: `M${W} ${H} H${W - 88} L${W} ${H - 88} Z`, fill: 'a' },
+      { d: `M${W} ${H} H${W - 112} L${W} ${H - 112} Z`, fill: 'p' },
+      { d: `M${W} ${H} H${W - 70} L${W} ${H - 70} Z`, fill: 'a' },
     ],
   },
   {
@@ -179,4 +179,50 @@ function decoSvg(spec) {
   return `<svg class="cert-bg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><rect width="${W}" height="${H}" style="fill:var(--bg)"/>${paths}</svg>`;
 }
 
-module.exports = { W, H, PALETTES, LAYOUTS, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, resolveTemplate, decoSvg };
+
+// ---------- Letra del nombre del titular ----------
+// 'pdf' = fuente estándar de PDF; 'file' = fuente incluida en /public/fonts. 'base' = tamaño en puntos antes de ajustar al ancho.
+const { SIGNATURE_FONTS } = require('./util');
+const NAME_FONTS = {
+  serif: { label: 'Clásica', pdf: 'Times-BoldItalic', css: '"Times New Roman", Times, Georgia, serif', style: 'italic', weight: 700, base: 36 },
+  sans: { label: 'Moderna', pdf: 'Helvetica-Bold', css: 'Helvetica, Arial, sans-serif', style: 'normal', weight: 700, base: 36 },
+  playfair: { label: 'Elegante', file: 'playfair-bold-italic.woff', css: '"Playfair Display", Georgia, serif', style: 'italic', weight: 700, base: 36 },
+  cinzel: { label: 'Romana', file: 'cinzel-bold.woff', css: 'Cinzel, Georgia, serif', style: 'normal', weight: 700, base: 30 },
+  script: { label: 'Caligráfica', file: 'great-vibes.woff', css: '"Great Vibes", cursive', style: 'normal', weight: 400, base: 44, script: true },
+};
+// Letras manuscritas adicionales (las mismas fuentes de las firmas), con tamaño equivalente a la caligráfica
+for (const [key, label] of [['parisienne', 'Parisina'], ['pinyon-script', 'Formal'], ['alex-brush', 'Pincel'], ['allura', 'Romántica'],
+  ['dancing-script', 'Natural'], ['sacramento', 'Delicada'], ['satisfy', 'Fluida']]) {
+  const f = SIGNATURE_FONTS[key], gv = SIGNATURE_FONTS['great-vibes'];
+  if (!f) continue;
+  NAME_FONTS[key] = { label, file: f.file, css: `"${f.family}", cursive`, style: 'normal', weight: f.weight || 400,
+    base: Math.round((44 * f.size) / gv.size), script: true };
+}
+const isNameFont = (k) => Object.prototype.hasOwnProperty.call(NAME_FONTS, k);
+// Letra que usa un documento: la elegida al emitir o, si no, la de su plantilla
+const nameFontKey = (cert, T) => (isNameFont(cert && cert.name_font) ? cert.name_font : T.nameFont);
+// Posición vertical del nombre según la letra y el tamaño final
+const nameTop = (nf, size) => (nf.script ? 198 + (nf.base - size) / 2 + (44 - nf.base) / 2 : 204 + (36 - size) / 2);
+
+// ---------- Pie del documento: firmas, fecha y QR ----------
+// El QR va en la esquina inferior derecha; las firmas usan el espacio de la izquierda.
+function footerLayout(T, count) {
+  const left = T.align === 'left';
+  const sigY = H - 128;
+  const qrSize = 84;
+  const qrX = W - 66 - qrSize; // 692: pegado al margen derecho, dentro de los marcos de todas las plantillas
+  const qrY = H - 72 - 22 - qrSize; // 417: abajo, con espacio para folio y leyenda
+  const start = Math.max(70, T.x1 - 20);
+  const room = qrX - 36 - start; // espacio libre a la izquierda del QR
+  const w2 = Math.min(230, (room - 30) / 2);
+  const slots = count >= 2 ? [[start, w2], [start + w2 + 30, w2]] : [[left ? start : start + 40, 230]];
+  // Fecha: con dos firmas va sobre el QR; con una, entre la firma y el QR
+  const date = count >= 2
+    ? { x: qrX + qrSize + 6 - 260, y: qrY - 20, w: 260, size: 10, align: 'right' } // termina alineada con el borde del QR
+    : { x: (slots[0][0] + slots[0][1] + qrX) / 2 - 105, y: sigY + 8, w: 210, size: 10, align: 'center' };
+  return { sigY, qrSize, qrX, qrY, slots, date };
+}
+// Tamaño de la firma: 60 % a 160 % (100 = normal)
+const sigScale = (s) => Math.min(1.6, Math.max(0.6, (Number(s && s.signature_size) || 100) / 100));
+
+module.exports = { NAME_FONTS, isNameFont, nameFontKey, nameTop, footerLayout, sigScale, W, H, PALETTES, LAYOUTS, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, resolveTemplate, decoSvg };

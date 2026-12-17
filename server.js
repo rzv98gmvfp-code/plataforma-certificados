@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
 const D = require('./src/db');
-const { isTemplate } = require('./src/templates');
+const { isTemplate, isNameFont } = require('./src/templates');
 const { q, createEntity, updateEntity, saveClient, deleteClient, saveSigner, issueCertificate, setStatus, logEmail, verifySignature, LOGO_DIR } = D;
 const A = require('./src/auth');
 const { renderPdf, renderPdfMany, qrPng } = require('./src/pdf');
@@ -31,7 +31,7 @@ const normCode = (s) => {
   return parts.join('-');
 };
 const flashFrom = (req) => (req.query.msg ? { ok: req.query.ok === '1', msg: String(req.query.msg).slice(0, 300) } : null);
-const withMsg = (url, ok, msg) => `${url}?ok=${ok ? 1 : 0}&msg=${encodeURIComponent(msg)}`;
+const withMsg = (url, ok, msg) => `${url}${url.includes("?") ? "&" : "?"}ok=${ok ? 1 : 0}&msg=${encodeURIComponent(msg)}`;
 
 /* ---------- Público ---------- */
 
@@ -320,9 +320,11 @@ app.post('/admin/emitir', async (req, res) => {
     }
   }
   const template = isTemplate(b.template) ? b.template : (entity.default_template || null);
+  const name_font = isNameFont(b.name_font) ? b.name_font : null; // vacío = la letra de la plantilla
   const results = people.map((p) => issueCertificate({ entity_id: entity.id, type: b.type, recipient_name: p.name,
-    recipient_email: p.email, course: b.course, hours, description: b.description, issued_at: b.issued_at, signer_ids: b.signer_ids, template }));
+    recipient_email: p.email, course: b.course, hours, description: b.description, issued_at: b.issued_at, signer_ids: b.signer_ids, template, name_font }));
   if (template) D.setDefaultTemplate(entity.id, template); // la próxima emisión propone el mismo diseño
+  if (b.name_font !== undefined) D.setDefaultNameFont(entity.id, name_font); // y la misma letra para el nombre
   // Los correos salen en segundo plano para que una lista grande no deje la página esperando
   if (b.send) queueEmails(results.map((c) => c.id));
   const msg = `Se emitieron ${results.length} documento(s).` + (b.send ? ' Los correos se están enviando en segundo plano; el avance se ve en el panel.' : '');
@@ -395,7 +397,8 @@ app.post('/admin/certificados/:id', loadOwnCert, (req, res) => {
   D.updateCertificate(req.cert.id, { type: ['Diploma', 'Certificado', 'Constancia'].includes(b.type) ? b.type : req.cert.type,
     recipient_name: String(b.recipient_name).slice(0, 160), recipient_email: String(b.recipient_email), course: String(b.course).slice(0, 200),
     hours, description: String(b.description || '').slice(0, 160), issued_at: b.issued_at,
-    template: isTemplate(b.template) ? b.template : req.cert.template });
+    template: isTemplate(b.template) ? b.template : req.cert.template,
+    name_font: b.name_font === undefined ? req.cert.name_font : (isNameFont(b.name_font) ? b.name_font : null) });
   res.redirect(withMsg(back, true, 'Documento corregido. El folio y el QR no cambian.'));
 });
 app.post('/admin/certificados/:id/borrar', adminOnly, loadOwnCert, (req, res) => {
@@ -474,15 +477,19 @@ app.post('/admin/clientes/:id/borrar', (req, res) => {
   res.redirect(withMsg('/admin/entidades', true, c ? `${c.name} se quitó del perfil.` : 'No encontrada.'));
 });
 
-function signerFields(b, files = {}, cur = {}) {
-  const s = {
+function parseSigner(b) {
+  return {
     signer_name: String(b.signer_name || '').trim(), signer_title: String(b.signer_title || '').trim() || null,
     signature_mode: SIGNATURE_MODES.includes(b.signature_mode) ? b.signature_mode : 'generated',
     signature_font: SIGNATURE_FONT_KEYS.includes(b.signature_font) ? b.signature_font : 'great-vibes',
     signature_color: SIGNATURE_COLOR_KEYS.includes(b.signature_color) ? b.signature_color : SIGNATURE_COLOR_KEYS[0],
     signature_flourish: b.signature_flourish ? 1 : 0,
+    signature_size: Math.min(160, Math.max(60, parseInt(b.signature_size, 10) || 100)),
     is_default: b.is_default ? 1 : 0, active: b.active ? 1 : 0,
   };
+}
+function signerFields(b, files = {}, cur = {}) {
+  const s = parseSigner(b);
   if (files.signature) s.signature_file = files.signature[0].filename;
   // Firma dibujada en el panel: llega como PNG en base64 y se guarda como imagen
   if (s.signature_mode === 'draw') {
@@ -498,19 +505,59 @@ function signerFields(b, files = {}, cur = {}) {
   }
   return s;
 }
+// ---------- Firmas y letra del nombre ----------
+const firmasUrl = (e) => (e && e.id ? `/admin/firmas?entidad=${e.id}` : '/admin/firmas');
+function firmasEntity(req) {
+  const list = req.isAdmin ? q.entities() : q.entities().filter((e) => e.id === req.user.entity_id);
+  const want = Number(req.query.entidad || [].concat(req.body?.entity_id || [])[0]);
+  return { list, entity: list.find((e) => e.id === want) || list[0] };
+}
+app.get('/admin/firmas', (req, res) => {
+  const { list, entity } = firmasEntity(req);
+  if (!entity) return res.redirect(withMsg('/admin', false, 'Primero registra una empresa.'));
+  res.send(V.adminSignatures({ entities: list, entity, signers: q.signers(entity.id), flash: flashFrom(req) }));
+});
+// Vista previa en vivo: diploma de muestra con la firma que se está editando (no guarda nada)
+app.post('/admin/firmas/vista', (req, res) => {
+  const { entity } = firmasEntity(req);
+  if (!entity || !canEntity(req, entity.id)) return res.status(404).end();
+  const b = req.body;
+  const all = q.signers(entity.id).filter((s) => s.active);
+  let list = all.filter((s) => s.is_default).slice(0, 2);
+  if (!list.length) list = all.slice(0, 2);
+  if (b.signer_name !== undefined) {
+    const cur = b.signer_id ? all.find((s) => s.id === Number(b.signer_id)) || q.signer(Number(b.signer_id)) : null;
+    const edited = { ...(cur && cur.entity_id === entity.id ? cur : {}), ...parseSigner(b), signer_name: String(b.signer_name || '').trim() || 'Nombre de quien firma' };
+    if (edited.signature_mode === 'draw') {
+      const m = String(b.signature_drawn || '').match(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/);
+      if (m && m[0].length < 1.3e6) edited.preview_src = m[0];
+      edited.signature_mode = edited.preview_src ? 'image' : (cur && cur.signature_file ? 'image' : 'none');
+    }
+    const i = list.findIndex((s) => cur && s.id === cur.id);
+    if (i >= 0) list[i] = edited; else list = [edited, ...list].slice(0, 2);
+  }
+  const nameFont = b.name_font !== undefined ? b.name_font : entity.default_name_font;
+  res.send(V.signaturePreview(entity, list, nameFont));
+});
+app.post('/admin/firmas/letra', (req, res) => {
+  const { entity } = firmasEntity(req);
+  if (!entity || !canEntity(req, entity.id)) return res.redirect('/admin/firmas');
+  D.setDefaultNameFont(entity.id, isNameFont(req.body.name_font) ? req.body.name_font : null);
+  res.redirect(withMsg(firmasUrl(entity), true, 'Letra del nombre guardada. Se propondrá en las próximas emisiones.') + '#letra');
+});
 app.post('/admin/entidades/:id/firmantes', uploadFiles, (req, res) => {
   const entity = q.entity(Number(req.params.id));
   const s = signerFields(req.body, req.files);
-  if (!entity || !canEntity(req, entity.id) || !s.signer_name) return res.redirect(withMsg('/admin/entidades', false, 'El firmante necesita nombre.'));
-  saveSigner(null, entity.id, s);
-  res.redirect(withMsg('/admin/entidades', true, `Firmante ${s.signer_name} agregado a ${entity.name}.`));
+  if (!entity || !canEntity(req, entity.id) || !s.signer_name) return res.redirect(withMsg(firmasUrl(entity), false, 'El firmante necesita nombre.'));
+  const saved = saveSigner(null, entity.id, s);
+  res.redirect(withMsg(firmasUrl(entity), true, `Firmante ${s.signer_name} agregado a ${entity.name}.`) + `#firmante-${saved.id}`);
 });
 app.post('/admin/firmantes/:id', uploadFiles, (req, res) => {
   const cur = q.signer(Number(req.params.id));
   const s = signerFields(req.body, req.files, cur || {});
-  if (!cur || !canEntity(req, cur.entity_id) || !s.signer_name) return res.redirect(withMsg('/admin/entidades', false, 'El firmante necesita nombre.'));
+  if (!cur || !canEntity(req, cur.entity_id) || !s.signer_name) return res.redirect(withMsg(firmasUrl(cur && { id: cur.entity_id }), false, 'El firmante necesita nombre.'));
   saveSigner(cur.id, cur.entity_id, s);
-  res.redirect(withMsg('/admin/entidades', true, `Firmante ${s.signer_name} actualizado.`));
+  res.redirect(withMsg(firmasUrl({ id: cur.entity_id }), true, `Firma de ${s.signer_name} guardada.`) + `#firmante-${cur.id}`);
 });
 app.post('/admin/entidades', adminOnly, uploadFiles, (req, res) => {
   const slug = String(req.body.slug || '').trim().toLowerCase();

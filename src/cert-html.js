@@ -3,12 +3,10 @@
 const PDFDocument = require('pdfkit');
 const path = require('path');
 const { esc, hoursLabel, formatDate, hasLogo, SIGNATURE_FONTS, FONTS_DIR, signatureFont, signatureKind, signatureColor } = require('./util');
-const { resolveTemplate, decoSvg, W, H, LAYOUTS, PALETTES, TEMPLATES, DEFAULT_TEMPLATE, isTemplate } = require('./templates');
+const { resolveTemplate, decoSvg, W, H, LAYOUTS, PALETTES, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, NAME_FONTS, nameFontKey, nameTop, footerLayout, sigScale } = require('./templates');
 
 // Documento solo para medir textos con las mismas fuentes del PDF
 const meter = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 0 });
-meter.registerFont('playfair', path.join(FONTS_DIR, 'playfair-bold-italic.woff'));
-meter.registerFont('script', path.join(FONTS_DIR, 'great-vibes.woff'));
 const registered = new Set();
 function fit(font, text, size, maxW, min) {
   if (font.endsWith('.woff') && !registered.has(font)) { meter.registerFont(font, path.join(FONTS_DIR, font)); registered.add(font); }
@@ -16,7 +14,6 @@ function fit(font, text, size, maxW, min) {
   while (meter.widthOfString(String(text || '')) > maxW && size > min) meter.fontSize(--size);
   return { size, width: meter.widthOfString(String(text || '')) };
 }
-const NAME_MEASURE = { serif: 'Times-BoldItalic', sans: 'Helvetica-Bold', playfair: 'playfair', script: 'script' };
 
 const u = (n) => `calc(var(--u) * ${+n.toFixed(2)})`;
 const box = (x, y, w, extra = '') => `style="left:${u(x)};top:${u(y)};width:${u(w)};${extra}"`;
@@ -26,16 +23,17 @@ const signatureUrl = (s) => `/logos/${encodeURIComponent(s.signature_file)}`;
 
 // Firma: imagen, texto manuscrito (con rúbrica opcional) o nada
 function signatureMark(s, w) {
-  const kind = signatureKind(s);
-  if (kind === 'image') return `<img class="sig-img" src="${signatureUrl(s)}" alt="Firma">`;
+  const kind = s.preview_src ? 'image' : signatureKind(s);
+  if (kind === 'image') return `<img class="sig-img" src="${s.preview_src || signatureUrl(s)}" alt="Firma" style="max-height:${u(54 * sigScale(s))};max-width:calc(100% - var(--u) * 12)">`;
   if (kind !== 'generated') return '';
   const key = signatureFont(s);
   const f = SIGNATURE_FONTS[key];
-  const { size, width } = fit(f.file, s.signer_name, f.size, w - 16, 12);
+  const { size, width } = fit(f.file, s.signer_name, f.size * sigScale(s), w - 16, 12);
   const color = signatureColor(s);
   const flourish = s.signature_flourish
-    ? `<svg class="sig-flourish" viewBox="0 0 100 14" preserveAspectRatio="none" style="width:${u(width + 16)}" aria-hidden="true"><path d="M1 8 C 30 15, 70 -2, 99 5" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>` : '';
-  return `<span class="sig-text font-${key}" style="font-size:${u(size)};color:${color}">${esc(s.signer_name)}</span>${flourish}`;
+    ? `<svg class="sig-flourish" viewBox="0 0 100 14" preserveAspectRatio="none" style="width:${u(width + 16)};margin-bottom:${u(Math.max(0, sigScale(s) - 1) * 10)}" aria-hidden="true"><path d="M1 8 C 30 15, 70 -2, 99 5" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>` : '';
+  const lift = Math.max(0, sigScale(s) - 1) * 10;
+  return `<span class="sig-text font-${key}" style="font-size:${u(size)};color:${color};${lift && !s.signature_flourish ? `margin-bottom:${u(lift)}` : ''}">${esc(s.signer_name)}</span>${flourish}`;
 }
 
 function certificateArt(cert, entity, { signers = [], templateId, qrSrc } = {}) {
@@ -44,24 +42,22 @@ function certificateArt(cert, entity, { signers = [], templateId, qrSrc } = {}) 
   const left = T.align === 'left';
   const x1 = T.x1, x2 = T.x2, bw = x2 - x1, cx = (x1 + x2) / 2;
   const al = `text-align:${left ? 'left' : 'center'}`;
-  const nameSize = fit(NAME_MEASURE[T.nameFont], cert.recipient_name, T.nameFont === 'script' ? 44 : 36, bw, 20).size;
-  const nameY = T.nameFont === 'script' ? 198 : 204 + (36 - nameSize) / 2;
+  const nk = nameFontKey(cert, T), NF = NAME_FONTS[nk];
+  const nameSize = fit(NF.pdf || NF.file, cert.recipient_name, NF.base, bw, 18).size;
+  const nameY = nameTop(NF, nameSize);
+  const nameCss = `font-family:${NF.css.replace(/"/g, "'")};font-style:${NF.style};font-weight:${NF.weight}`;
 
-  // Pie: mismas cuentas que el PDF
-  const sigY = H - 128, qrSize = 92, qrX = W - 110 - qrSize, qrY = sigY - 62;
+  // Pie: mismas cuentas que el PDF (footerLayout)
   const list = signers.length ? signers.slice(0, 2) : [{ signer_name: entity.name, signer_title: '', signature_mode: 'none' }];
-  const start = Math.max(70, x1 - 20);
-  const w2 = Math.min(220, (qrX - 40 - start - 25) / 2);
-  const slots = list.length >= 2 ? [[start, w2], [start + w2 + 25, w2]] : [[left ? start : start + 40, 220]];
+  const { sigY, qrSize, qrX, qrY, slots, date: D } = footerLayout(T, signers.length);
   const sigs = list.map((s, i) => {
     const [x, w] = slots[i];
-    return `<div class="c-sig" ${box(x, sigY - 62, w)}><div class="sig-mark" style="height:${u(s.signature_flourish ? 52 : 58)}">${signatureMark(s, w)}</div>
+    const markH = (s.signature_flourish ? 52 : 58) * Math.max(1, sigScale(s));
+    return `<div class="c-sig" ${box(x, sigY - 4 - markH, w)}><div class="sig-mark" style="height:${u(markH)}">${signatureMark(s, w)}</div>
       <span class="c-line"></span><b style="font-size:${u(11)}">${esc(s.signer_name || entity.name)}</b><small style="font-size:${u(9.5)}">${esc(s.signer_title || '')}</small></div>`;
   }).join('');
   const dateTxt = `${esc(entity.city ? `${entity.city}, ` : '')}${formatDate(cert.issued_at)}`;
-  const date = list.length >= 2
-    ? `<div class="c-t c-muted" ${box(qrX + qrSize / 2 - 110, qrY - 20, 220, `font-size:${u(10.5)};text-align:center`)}>${dateTxt}</div>`
-    : `<div class="c-t c-muted" ${box((slots[0][0] + slots[0][1] + qrX) / 2 - 115, sigY + 8, 230, `font-size:${u(10)};text-align:center`)}>${dateTxt}</div>`;
+  const date = `<div class="c-t c-muted" ${box(D.x, D.y, D.w, `font-size:${u(D.size)};text-align:${D.align};white-space:nowrap`)}>${dateTxt}</div>`;
   const qr = qrSrc || `/v/${encodeURIComponent(cert.code)}/qr.png`;
 
   const vars = `--u:calc(100cqw / ${W});--p:${K.p};--a:${K.a};--bg:${K.bg};--ink:${K.ink};--muted:${K.muted}`;
@@ -73,7 +69,7 @@ function certificateArt(cert, entity, { signers = [], templateId, qrSrc } = {}) 
     : `<span class="logo-text" style="color:var(--p);font-size:${u(22)}">${esc(entity.name)}</span>`}</div>
   <div class="c-t c-title t-${T.title}" ${box(x1, T.title === 'display' ? 128 : 132, bw, `${al};font-size:${u(titleSize)};letter-spacing:${u(T.title === 'display' ? 6 : 8)};color:${T.titleInk ? 'var(--ink)' : 'var(--p)'}`)} data-f="type">${esc(cert.type.toUpperCase())}</div>
   <div class="c-t c-muted" ${box(x1, 180, bw, `${al};font-size:${u(13)}`)}>${esc(entity.name)} otorga el presente <span data-f="type-l">${esc(cert.type.toLowerCase())}</span> a</div>
-  <div class="c-t c-name n-${T.nameFont}" ${box(x1, nameY, bw, `${al};font-size:${u(nameSize)};color:var(--${T.nameColor})`)} data-f="name">${esc(cert.recipient_name)}</div>
+  <div class="c-t c-name n-${nk}" ${box(x1, nameY, bw, `${al};font-size:${u(nameSize)};color:var(--${T.nameColor});${nameCss}`)} data-f="name">${esc(cert.recipient_name)}</div>
   <div class="c-rule" ${box(left ? x1 : cx - 190, 252, 380)}></div>
   <div class="c-t c-muted" ${box(x1, 266, bw, `${al};font-size:${u(13)}`)}>por haber concluido satisfactoriamente</div>
   <div class="c-flow" ${box(x1, 288, bw, al)}>
@@ -103,4 +99,16 @@ function templateGallery(entity, signers, selected) {
   <div class="tpl-grid">${thumbs}</div>`;
 }
 
-module.exports = { certificateArt, signatureMark, templateGallery };
+// Selector de letra para el nombre del titular. Cada opción lleva los datos que usa la vista previa en vivo.
+function nameFontPicker(selected, { sample = 'María López Hernández', autoLabel = 'Según la plantilla' } = {}) {
+  const sel = Object.prototype.hasOwnProperty.call(NAME_FONTS, selected) ? selected : '';
+  const opt = ([k, f]) => `<label class="nf-choice" title="${esc(f.label)}"><input type="radio" name="name_font" value="${k}" ${sel === k ? 'checked' : ''}
+      data-css="${esc(f.css)}" data-style="${f.style}" data-weight="${f.weight}" data-base="${f.base}" data-top="${nameTop(f, f.base)}">
+    <span class="nf-art" style="font-family:${esc(f.css)};font-style:${f.style};font-weight:${f.weight};font-size:${(f.base / 36 * 22).toFixed(1)}px">${esc(sample)}</span>
+    <small>${esc(f.label)}</small></label>`;
+  return `<div class="nf-grid" role="radiogroup" aria-label="Letra del nombre">
+    <label class="nf-choice nf-auto"><input type="radio" name="name_font" value="" ${sel ? '' : 'checked'}><span class="nf-art">Aa</span><small>${esc(autoLabel)}</small></label>
+    ${Object.entries(NAME_FONTS).map(opt).join('')}</div>`;
+}
+
+module.exports = { nameFontPicker, certificateArt, signatureMark, templateGallery };
