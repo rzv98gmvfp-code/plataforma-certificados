@@ -83,3 +83,12 @@ if (importBox) {
     fileInput.value = '';
   });
 }
+
+// Menú del encabezado en celulares
+const menuBtn = document.querySelector('[data-menu]');
+if (menuBtn) {
+  const set = (open) => { document.body.classList.toggle('menu-open', open); menuBtn.setAttribute('aria-expanded', String(open)); menuBtn.setAttribute('aria-label', open ? 'Cerrar menú' : 'Abrir menú'); };
+  menuBtn.addEventListener('click', () => set(!document.body.classList.contains('menu-open')));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') set(false); });
+  document.querySelectorAll('#menu a').forEach((a) => a.addEventListener('click', () => set(false)));
+}

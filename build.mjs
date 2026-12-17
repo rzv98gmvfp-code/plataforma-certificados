@@ -5,7 +5,7 @@ import { rmSync } from 'node:fs';
 
 rmSync('public/build', { recursive: true, force: true });
 await build({
-  entryPoints: { profile: 'client/profile.jsx', landing: 'client/landing.jsx' },
+  entryPoints: { profile: 'client/profile.jsx', landing: 'client/landing.jsx', site: 'client/site.js' },
   bundle: true,
   splitting: true,
   minify: true,

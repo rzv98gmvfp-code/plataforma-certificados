@@ -19,7 +19,15 @@ app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 app.use('/public', express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
 app.use('/logos', express.static(LOGO_DIR, { maxAge: '1h' }));
 
-const normCode = (s) => String(s || '').trim().toUpperCase().replace(/\s+/g, '');
+// Acepta el folio tal cual, con espacios o pegado como enlace (…/v/FOLIO); corrige O→0 e I/L→1 en el año
+const normCode = (s) => {
+  let t = String(s || '').trim();
+  const m = t.match(/\/v\/([^/?#\s]+)/i);
+  if (m) { try { t = decodeURIComponent(m[1]); } catch { t = m[1]; } }
+  const parts = t.toUpperCase().replace(/\s+/g, '').split('-');
+  if (parts.length === 3 && /^[\dOIL]{4}$/.test(parts[1])) parts[1] = parts[1].replace(/O/g, '0').replace(/[IL]/g, '1');
+  return parts.join('-');
+};
 const flashFrom = (req) => (req.query.msg ? { ok: req.query.ok === '1', msg: String(req.query.msg).slice(0, 300) } : null);
 const withMsg = (url, ok, msg) => `${url}?ok=${ok ? 1 : 0}&msg=${encodeURIComponent(msg)}`;
 
@@ -74,12 +82,12 @@ app.post('/salir', (req, res) => { A.clearSession(res); res.redirect('/'); });
 app.get('/entidades', (req, res) => res.send(V.registry(q.entities())));
 app.get('/entidades/:slug', (req, res) => {
   const e = q.entityBySlug(String(req.params.slug).toLowerCase());
-  if (!e) return res.status(404).send(V.notFound(req.params.slug));
+  if (!e) return res.status(404).send(V.notFound(req.params.slug, { kind: 'entity' }));
   res.send(V.entityProfile(e, { stats: q.entityStats(e.id), programs: q.entityPrograms(e.id), clients: q.clients(e.id) }));
 });
 app.get('/verificar', (req, res) => {
   const code = normCode(req.query.folio);
-  if (!code) return res.redirect('/');
+  if (!code) return res.send(V.verifyPage());
   res.redirect(`/v/${encodeURIComponent(code)}`);
 });
 

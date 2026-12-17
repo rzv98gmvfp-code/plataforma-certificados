@@ -3,7 +3,7 @@ const { signersFor } = require('./db');
 const { hoursLabel, esc, formatDate, maskEmail, shareLinks, hasLogo, BASE_URL, SIGNATURE_FONTS, signatureFont, signatureKind } = require('./util');
 
 const { LOGO_MARK } = require('./brand');
-const { layout, setViewer, alert } = require('./layout');
+const { layout, setViewer, alert, ASSET_V } = require('./layout');
 const site = require('./views-site');
 const legal = require('./views-legal');
 const adm = require('./views-admin');
@@ -60,7 +60,7 @@ function entityProfile(e, { stats, programs, clients }) {
 ${logoUrl(e) ? `<meta property="og:image" content="${esc(BASE_URL + logoUrl(e))}">` : ''}`;
   return layout({
     title: `${e.name} · Perfil de entidad emisora`, head, bodyClass: 'profile-page',
-    scripts: '<script type="module" src="/public/build/profile.js"></script>',
+    scripts: `<script type="module" src="/public/build/profile.js?v=${ASSET_V}"></script>`,
     body: `
 <section class="p-hero" data-hero data-props="${esc(JSON.stringify(heroProps))}" style="--c:${esc(e.color)};--a:${esc(accent)}">
   <div data-hero-player></div>
@@ -119,8 +119,9 @@ ${programs.length ? `<section class="p-section" data-reveal><h2>Programas certif
 }
 
 function registry(entities) {
-  return layout({ title: 'Entidades emisoras', body: `<h1>Entidades emisoras</h1>
-<p class="muted">Solo los documentos emitidos por estas entidades pueden validarse en esta plataforma.</p>${entityGrid(entities)}` });
+  return layout({ title: 'Empresas emisoras', nav: 'entidades', body: `<section class="page-head"><p class="kicker">Registro público</p><h1>Empresas emisoras</h1>
+<p class="lead">Solo los documentos emitidos por estas empresas pueden verificarse en CertiAval. Entra a su perfil para ver sus programas y cifras.</p></section>${entityGrid(entities)}
+<p class="center muted">¿Tienes un documento a la mano? <a href="/verificar">Verifícalo aquí</a>.</p>` });
 }
 
 // Pie del diploma: 1 firma + fecha + QR, o 2 firmas + QR con la fecha encima
@@ -213,11 +214,27 @@ ${flash ? `<p class="alert ${flash.ok ? 'ok' : 'bad'}">${esc(flash.msg)}</p>` : 
 </div>` });
 }
 
-function notFound(code) {
-  return layout({ title: 'Folio no encontrado', body: `
-<section class="status bad"><div class="status-icon">✕</div>
-<div><h1>Folio no encontrado</h1><p>No existe ningún documento con el folio <code>${esc(code)}</code> en el registro. Revisa que esté escrito correctamente.</p></div></section>
-<p><a class="btn" href="/">Verificar otro folio</a></p>` });
+function notFound(code, { kind = 'folio' } = {}) {
+  if (kind !== 'folio') {
+    return layout({ title: 'Página no encontrada', body: `
+<section class="nf"><span class="nf-icon">?</span><h1>No encontramos esta página</h1>
+<p class="muted">Puede que el enlace haya cambiado. Consulta la lista de empresas emisoras o vuelve al inicio.</p>
+<p class="nf-actions"><a class="btn primary" href="/entidades">Ver empresas emisoras</a><a class="btn" href="/">Ir al inicio</a></p></section>` });
+  }
+  const c = String(code || '');
+  const tips = [];
+  if (/[OIL01]/.test(c.split('-').slice(2).join(''))) tips.push('Los folios nunca llevan <b>O</b>, <b>I</b>, <b>L</b>, <b>0</b> ni <b>1</b> después del año: revisa esos caracteres en el documento.');
+  tips.push('Si tienes el documento a la mano, escanea su código QR: es lo más rápido y no hay errores de captura.');
+  tips.push('Si el documento se emitió hace poco y sigue sin aparecer, pide a la empresa emisora que confirme el folio.');
+  return layout({ title: 'Folio no encontrado', nav: 'verificar', scripts: `<script type="module" src="/public/build/site.js?v=${ASSET_V}"></script>`, body: `
+<section class="nf">
+  <span class="nf-icon bad">✕</span>
+  <h1>No encontramos el folio <code>${esc(c)}</code></h1>
+  <p class="muted">No existe ningún documento con ese folio en el registro de CertiAval. Esto no siempre significa que sea falso: revisa que esté bien escrito.</p>
+  <div class="nf-form">${site.verifyForm({ id: 'reintentar', value: c, nocheck: true })}</div>
+  <ul class="nf-tips">${tips.map((t) => `<li>${t}</li>`).join('')}</ul>
+  <p><a href="/verificar#folio">¿Dónde está el folio en el documento?</a></p>
+</section>` });
 }
 
 /* ---------- Administración ---------- */

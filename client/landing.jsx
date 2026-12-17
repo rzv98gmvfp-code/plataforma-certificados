@@ -5,6 +5,7 @@ import { Player } from '@remotion/player';
 import { animate, stagger } from 'motion';
 import { LandingHero, LANDING } from './LandingHero.jsx';
 import { setupPageMotion, reduce } from './page-motion.js';
+import { setupVerify } from './verify.js';
 
 function Hero() {
   const ref = useRef(null);
@@ -51,3 +52,4 @@ if (title && !reduce) {
 }
 
 setupPageMotion();
+setupVerify();

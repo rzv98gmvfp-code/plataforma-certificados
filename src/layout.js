@@ -1,6 +1,14 @@
 // Plantilla común de todas las páginas: encabezado, menú (según la sesión) y pie con enlaces legales.
 const { esc } = require('./util');
 const { LOGO_MARK, WORDMARK } = require('./brand');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+// Versión de los archivos estáticos: cambia con su contenido para que el navegador no use una copia vieja
+const ASSET_V = crypto.createHash('sha1')
+  .update(['styles.css', 'app.js', 'build/landing.js', 'build/profile.js', 'build/site.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', 'public', f))).join(''))
+  .digest('hex').slice(0, 10);
 
 // Usuario de la sesión de la petición en curso (se fija en un middleware; el render es síncrono)
 let viewer = null;
@@ -23,7 +31,8 @@ function adminNav(active = '') {
   <form method="post" action="/salir"><span class="muted tiny">${esc(u.name)}${isAdmin && u.name !== 'Administrador' ? ' · administrador' : ''}</span><button class="link">Salir</button></form></nav>`;
 }
 
-function layout({ title, body, head = '', admin = false, active = '', scripts = '', bodyClass = '', description = '' }) {
+function layout({ title, body, head = '', admin = false, active = '', nav = '', scripts = '', bodyClass = '', description = '' }) {
+  const on = (k) => (nav === k ? ' class="on" aria-current="page"' : '');
   const desc = description || 'CertiAval: emite diplomas, certificados y constancias con código QR que cualquiera puede verificar en segundos.';
   return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -31,20 +40,22 @@ function layout({ title, body, head = '', admin = false, active = '', scripts = 
 <meta name="description" content="${esc(desc)}">${head}
 <meta property="og:site_name" content="CertiAval">
 <link rel="icon" href="/public/brand/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/public/styles.css"></head>
+<link rel="stylesheet" href="/public/styles.css?v=${ASSET_V}"></head>
 <body class="${bodyClass}${admin ? ' admin-page' : ''}">
+<a class="skip" href="#contenido">Saltar al contenido</a>
 <header class="topbar"><a class="brand" href="/" aria-label="CertiAval, inicio">${LOGO_MARK('hdr')}${WORDMARK}</a>
-<nav><a href="/#verificar">Verificar</a><a href="/entidades">Empresas emisoras</a><a href="/planes">Planes</a>
-${viewer ? '<a class="btn small primary" href="/admin">Mi panel</a>' : '<a class="btn small" href="/entrar">Entrar</a>'}</nav></header>
+<nav id="menu"><a href="/verificar"${on('verificar')}>Verificar</a><a href="/entidades"${on('entidades')}>Empresas emisoras</a><a href="/planes"${on('planes')}>Planes</a>
+${viewer ? '<a class="btn small primary" href="/admin">Mi panel</a>' : '<a class="btn small" href="/entrar">Entrar</a>'}</nav>
+<button class="menu-btn" type="button" aria-controls="menu" aria-expanded="false" aria-label="Abrir menú" data-menu><span></span><span></span><span></span></button></header>
 ${admin ? adminNav(active) : ''}
-<main>${body}</main>
+<main id="contenido">${body}</main>
 <footer class="sitefoot"><div class="foot-inner">
   <div><a class="brand" href="/">${LOGO_MARK('ftr')}${WORDMARK}</a><p class="muted tiny">Diplomas y certificados verificables con código QR.</p></div>
   <div><b>Producto</b><a href="/#como-funciona">Cómo funciona</a><a href="/planes">Planes y precios</a><a href="/entidades">Empresas emisoras</a></div>
-  <div><b>Ayuda</b><a href="/#verificar">Verificar un documento</a><a href="/contratar">Contacto</a><a href="/entrar">Entrar al panel</a></div>
+  <div><b>Ayuda</b><a href="/verificar">Verificar un documento</a><a href="/contratar">Contacto</a><a href="/entrar">Entrar al panel</a></div>
   <div><b>Legal</b><a href="/privacidad">Aviso de privacidad</a><a href="/terminos">Términos y condiciones</a></div>
 </div><p class="tiny muted copy">© ${new Date().getFullYear()} CertiAval</p></footer>
-<script src="/public/app.js"></script>${scripts}</body></html>`;
+<script src="/public/app.js?v=${ASSET_V}"></script>${scripts}</body></html>`;
 }
 
-module.exports = { layout, setViewer, getViewer, alert };
+module.exports = { ASSET_V, layout, setViewer, getViewer, alert };
