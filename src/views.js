@@ -10,7 +10,6 @@ const adm = require('./views-admin');
 
 // Enlaces externos escritos sin protocolo ("www.empresa.com") se volvían relativos al sitio
 const extUrl = (u) => (!u ? '' : /^https?:\/\//i.test(u) ? u : `https://${u}`);
-const shortUrl = (u) => String(u || '').replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/$/, '');
 const fileUrl = (f) => `/logos/${encodeURIComponent(f)}`;
 
 const signatureUrl = (e) => `/logos/${encodeURIComponent(e.signature_file)}`;
@@ -25,18 +24,6 @@ const logoUrl = (e) => (hasLogo(e) ? `/logos/${encodeURIComponent(e.logo_file)}`
 const logoImg = (e, cls = '') => (logoUrl(e)
   ? `<img class="${cls}" src="${logoUrl(e)}" alt="Logo de ${esc(e.name)}">`
   : `<span class="${cls} logo-text" style="color:${esc(e.color)}">${esc(e.name)}</span>`);
-
-function entityGrid(entities) {
-  return `<div class="grid">${entities.map((e) => `
-  <article class="card entity ${e.active ? '' : 'inactive'}" style="--c:${esc(e.color)}">
-    <div class="logo-box">${logoImg(e)}</div>
-    <h3><a class="stretched" href="/entidades/${encodeURIComponent(e.slug)}">${esc(e.name)}</a></h3>
-    <p class="muted">${esc(e.legal_name || '')}</p>
-    <p>Prefijo de folio: <code>${esc(e.prefix)}</code>${e.issued !== undefined ? ` · ${e.issued} emitidos` : ''}</p>
-    ${e.website ? `<p><a class="above" href="${esc(extUrl(e.website))}" rel="noopener" target="_blank">${esc(shortUrl(e.website))}</a></p>` : ''}
-    <div class="card-foot"><span class="pill ${e.active ? 'ok' : ''}">${e.active ? 'Activa' : 'Inactiva'}</span><span class="go">Ver perfil →</span></div>
-  </article>`).join('')}</div>`;
-}
 
 function entityProfile(e, { stats, programs, clients }) {
   const accent = e.accent_color || '#14b8a6';
@@ -118,11 +105,6 @@ ${programs.length ? `<section class="p-section" data-reveal><h2>Programas certif
 </section>` });
 }
 
-function registry(entities) {
-  return layout({ title: 'Empresas emisoras', nav: 'entidades', body: `<section class="page-head"><p class="kicker">Registro público</p><h1>Empresas emisoras</h1>
-<p class="lead">Solo los documentos emitidos por estas empresas pueden verificarse en CertiAval. Entra a su perfil para ver sus programas y cifras.</p></section>${entityGrid(entities)}
-<p class="center muted">¿Tienes un documento a la mano? <a href="/verificar">Verifícalo aquí</a>.</p>` });
-}
 
 // Pie del diploma: 1 firma + fecha + QR, o 2 firmas + QR con la fecha encima
 function certFoot(cert, entity) {
@@ -218,8 +200,8 @@ function notFound(code, { kind = 'folio' } = {}) {
   if (kind !== 'folio') {
     return layout({ title: 'Página no encontrada', body: `
 <section class="nf"><span class="nf-icon">?</span><h1>No encontramos esta página</h1>
-<p class="muted">Puede que el enlace haya cambiado. Consulta la lista de empresas emisoras o vuelve al inicio.</p>
-<p class="nf-actions"><a class="btn primary" href="/entidades">Ver empresas emisoras</a><a class="btn" href="/">Ir al inicio</a></p></section>` });
+<p class="muted">Puede que el enlace haya cambiado. Vuelve al inicio o verifica un documento con su folio.</p>
+<p class="nf-actions"><a class="btn primary" href="/">Ir al inicio</a><a class="btn" href="/verificar">Verificar un documento</a></p></section>` });
   }
   const c = String(code || '');
   const tips = [];
@@ -399,5 +381,5 @@ ${entities.map((e) => `<details class="panel" ${entities.length === 1 ? 'open' :
 ${isAdmin ? `<details class="panel"><summary><b>+ Registrar nueva empresa</b></summary>${form(null)}</details>` : ''}` });
 }
 
-module.exports = { setViewer, entityProfile, registry, certificatePage, notFound, adminDashboard, adminIssue, adminEntities,
+module.exports = { setViewer, entityProfile, certificatePage, notFound, adminDashboard, adminIssue, adminEntities,
   ...site, ...legal, ...adm.views };

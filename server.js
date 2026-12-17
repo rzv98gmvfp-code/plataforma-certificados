@@ -79,7 +79,8 @@ app.post('/entrar', (req, res) => {
 });
 app.post('/salir', (req, res) => { A.clearSession(res); res.redirect('/'); });
 
-app.get('/entidades', (req, res) => res.send(V.registry(q.entities())));
+// El listado público de empresas se retiró por confidencialidad; solo se muestran en la portada
+app.get('/entidades', (req, res) => res.redirect(301, '/#empresas'));
 app.get('/entidades/:slug', (req, res) => {
   const e = q.entityBySlug(String(req.params.slug).toLowerCase());
   if (!e) return res.status(404).send(V.notFound(req.params.slug, { kind: 'entity' }));

@@ -112,7 +112,7 @@ function landing({ entities, stats, plans }) {
   <div class="features" data-stagger>${features.map(([k, t, d]) => `<article><span class="f-icon">${svg(k)}</span><h3>${t}</h3><p>${d}</p></article>`).join('')}</div>
 </section>
 
-${entities.length ? `<section class="l-section" data-reveal>
+${entities.length ? `<section class="l-section" id="empresas" data-reveal>
   <p class="kicker">Empresas emisoras</p><h2>Ellas ya emiten con CertiAval</h2>
   <div class="marquee"><div class="marquee-track" data-marquee>${entities.map((e) => `<a class="client" href="/entidades/${encodeURIComponent(e.slug)}" title="${esc(e.name)}">${entityLogo(e)}</a>`).join('')}</div></div>
 </section>` : ''}

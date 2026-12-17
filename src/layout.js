@@ -44,14 +44,14 @@ function layout({ title, body, head = '', admin = false, active = '', nav = '', 
 <body class="${bodyClass}${admin ? ' admin-page' : ''}">
 <a class="skip" href="#contenido">Saltar al contenido</a>
 <header class="topbar"><a class="brand" href="/" aria-label="CertiAval, inicio">${LOGO_MARK('hdr')}${WORDMARK}</a>
-<nav id="menu"><a href="/verificar"${on('verificar')}>Verificar</a><a href="/entidades"${on('entidades')}>Empresas emisoras</a><a href="/planes"${on('planes')}>Planes</a>
+<nav id="menu"><a href="/verificar"${on('verificar')}>Verificar</a><a href="/planes"${on('planes')}>Planes</a>
 ${viewer ? '<a class="btn small primary" href="/admin">Mi panel</a>' : '<a class="btn small" href="/entrar">Entrar</a>'}</nav>
 <button class="menu-btn" type="button" aria-controls="menu" aria-expanded="false" aria-label="Abrir menú" data-menu><span></span><span></span><span></span></button></header>
 ${admin ? adminNav(active) : ''}
 <main id="contenido">${body}</main>
 <footer class="sitefoot"><div class="foot-inner">
   <div><a class="brand" href="/">${LOGO_MARK('ftr')}${WORDMARK}</a><p class="muted tiny">Diplomas y certificados verificables con código QR.</p></div>
-  <div><b>Producto</b><a href="/#como-funciona">Cómo funciona</a><a href="/planes">Planes y precios</a><a href="/entidades">Empresas emisoras</a></div>
+  <div><b>Producto</b><a href="/#como-funciona">Cómo funciona</a><a href="/planes">Planes y precios</a></div>
   <div><b>Ayuda</b><a href="/verificar">Verificar un documento</a><a href="/contratar">Contacto</a><a href="/entrar">Entrar al panel</a></div>
   <div><b>Legal</b><a href="/privacidad">Aviso de privacidad</a><a href="/terminos">Términos y condiciones</a></div>
 </div><p class="tiny muted copy">© ${new Date().getFullYear()} CertiAval</p></footer>
