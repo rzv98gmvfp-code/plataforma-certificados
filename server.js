@@ -315,7 +315,7 @@ app.use((err, req, res, next) => {
 
 const PORT = Number(process.env.PORT || 3000);
 app.listen(PORT, () => {
-  console.log(`Plataforma de certificados en ${BASE_URL}`);
+  console.log(`CertiAval en ${BASE_URL}`);
   if (!process.env.ADMIN_PASSWORD) console.warn('⚠ Usando la clave de administrador por defecto. Define ADMIN_PASSWORD.');
   if (!smtpReady) console.warn('ℹ Sin SMTP: los correos se guardan en data/outbox (modo demo).');
 });

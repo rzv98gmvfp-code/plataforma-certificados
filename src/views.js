@@ -25,13 +25,14 @@ const logoImg = (e, cls = '') => (logoUrl(e)
 function layout({ title, body, head = '', admin = false, scripts = '', bodyClass = '' }) {
   return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)}</title>${head}
+<title>${esc(title)} · CertiAval</title>${head}
+<meta property="og:site_name" content="CertiAval">
 <link rel="icon" href="/public/brand/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/public/styles.css"></head>
-<body class="${bodyClass}"><header class="topbar"><a class="brand" href="/">${LOGO_MARK('hdr')}<span><b>Valida</b>Certificados</span></a>
+<body class="${bodyClass}"><header class="topbar"><a class="brand" href="/">${LOGO_MARK('hdr')}<span><b>Certi</b>Aval</span></a>
 <nav><a href="/">Verificar</a><a href="/entidades">Entidades emisoras</a>${admin ? '<a href="/admin">Panel</a><a href="/admin/emitir">Emitir</a><a href="/admin/entidades">Entidades</a>' : ''}</nav></header>
 <main>${body}</main>
-<footer>Registro digital de diplomas y certificados · ${new Date().getFullYear()}</footer>
+<footer>CertiAval · Registro digital de diplomas y certificados · ${new Date().getFullYear()}</footer>
 <script src="/public/app.js"></script>${scripts}</body></html>`;
 }
 

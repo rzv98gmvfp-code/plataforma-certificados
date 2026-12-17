@@ -1,4 +1,6 @@
-# Plataforma de certificados
+# CertiAval — plataforma de certificados
+
+En línea: https://certiaval.com
 
 Emisión y validación digital de diplomas, certificados y constancias a nombre de varias entidades
 (Sprinteam, Dojo Evolve o las que se registren). Cada documento lleva folio único, código QR de validación
