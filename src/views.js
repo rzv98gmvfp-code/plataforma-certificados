@@ -313,7 +313,7 @@ ${results.length ? `<div class="panel"><h2>Emitidos</h2>${resultsDownload(result
   <div data-import-result hidden></div>
   <label>Titulares — uno por línea o separados por <code>|</code>: <code>Nombre completo, correo</code> o solo <code>Nombre completo</code> <span class="muted" data-count></span>
     <textarea name="recipients" rows="8" required placeholder="Ana Sofía Ramírez, ana@correo.com&#10;Luis Pérez, luis@correo.com" data-live="recipients"></textarea></label>
-  <label>Correo de envío <span class="muted tiny">· opcional: a este correo llegan los documentos de quienes no tengan correo en la lista</span>
+  <label data-send-to hidden>Correo de envío <span class="muted tiny">· a este correo llegan los documentos de los titulares que pusiste solo con nombre</span>
     <input type="email" name="send_to" placeholder="tucorreo@empresa.com"></label>
   <label class="check"><input type="checkbox" name="send" value="1" checked> Enviar por correo al emitir (a cada titular o al correo de envío)</label>
   <button class="btn primary big" data-issue-btn>Emitir</button>

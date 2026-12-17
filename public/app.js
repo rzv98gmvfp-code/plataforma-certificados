@@ -54,7 +54,15 @@ if (importBox) {
   const btn = document.querySelector('[data-issue-btn]');
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const recount = () => {
-    const n = area.value.split(/\n|\|/).filter((l) => l.trim()).length;
+    const items = area.value.split(/\n|\|/).filter((l) => l.trim());
+    const n = items.length;
+    // El correo de envío solo aparece (y se pide) si hay titulares escritos sin correo
+    const sendTo = document.querySelector('[data-send-to]');
+    if (sendTo) {
+      const need = items.some((l) => !l.includes('@'));
+      sendTo.hidden = !need;
+      sendTo.querySelector('input').required = need;
+    }
     count.textContent = n ? `(${n})` : '';
     btn.textContent = n > 1 ? `Emitir ${n} documentos` : 'Emitir';
   };
