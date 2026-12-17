@@ -4,7 +4,7 @@ const multer = require('multer');
 const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
-const { q, createEntity, updateEntity, saveSigner, issueCertificate, setStatus, logEmail, verifySignature, LOGO_DIR } = require('./src/db');
+const { q, createEntity, updateEntity, saveClient, deleteClient, saveSigner, issueCertificate, setStatus, logEmail, verifySignature, LOGO_DIR } = require('./src/db');
 const { renderPdf, qrPng } = require('./src/pdf');
 const { sendCertificate, smtpReady } = require('./src/mailer');
 const { BASE_URL } = require('./src/util');
@@ -25,6 +25,11 @@ const withMsg = (url, ok, msg) => `${url}?ok=${ok ? 1 : 0}&msg=${encodeURICompon
 
 app.get('/', (req, res) => res.send(V.home(q.entities(), req.query.error)));
 app.get('/entidades', (req, res) => res.send(V.registry(q.entities())));
+app.get('/entidades/:slug', (req, res) => {
+  const e = q.entityBySlug(String(req.params.slug).toLowerCase());
+  if (!e) return res.status(404).send(V.notFound(req.params.slug));
+  res.send(V.entityProfile(e, { stats: q.entityStats(e.id), programs: q.entityPrograms(e.id), clients: q.clients(e.id) }));
+});
 app.get('/verificar', (req, res) => {
   const code = normCode(req.query.folio);
   if (!code) return res.redirect('/');
@@ -230,6 +235,9 @@ function entityFields(b, files = {}) {
     name: b.name?.trim(), prefix: b.prefix?.trim().toUpperCase(), legal_name: b.legal_name || null, website: b.website || null,
     contact_email: (b.contact_email || '').toLowerCase() || null, color: b.color,
     city: b.city || null, linkedin_org_id: linkedinId(b.linkedin_org_id), active: b.active ? 1 : 0,
+    tagline: String(b.tagline || '').trim().slice(0, 80) || null, about: String(b.about || '').trim().slice(0, 1200) || null,
+    linkedin_url: String(b.linkedin_url || '').trim() || null,
+    accent_color: /^#[0-9a-f]{6}$/i.test(b.accent_color || '') ? b.accent_color : null,
   };
   if (files.logo) e.logo_file = files.logo[0].filename;
   return e;
@@ -238,7 +246,30 @@ function entityFields(b, files = {}) {
 app.get('/admin/entidades', (req, res) => {
   const entities = q.entities();
   const signersByEntity = Object.fromEntries(entities.map((e) => [e.id, q.signers(e.id)]));
-  res.send(V.adminEntities(entities, flashFrom(req), signersByEntity));
+  const clientsByEntity = Object.fromEntries(entities.map((e) => [e.id, q.clients(e.id)]));
+  res.send(V.adminEntities(entities, flashFrom(req), signersByEntity, clientsByEntity));
+});
+
+// Empresas con las que trabaja la entidad (carrusel del perfil público)
+const clientUpload = multer({
+  storage: multer.diskStorage({
+    destination: LOGO_DIR,
+    filename: (req, file, cb) => cb(null, `cliente-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${{ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[file.mimetype]}`),
+  }),
+  limits: { fileSize: 2 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => cb(null, ['image/png', 'image/jpeg', 'image/webp'].includes(file.mimetype)),
+});
+app.post('/admin/entidades/:id/clientes', clientUpload.single('logo'), (req, res) => {
+  const entity = q.entity(Number(req.params.id));
+  const name = String(req.body.name || '').trim().slice(0, 80);
+  if (!entity || !name) return res.redirect(withMsg('/admin/entidades', false, 'La empresa necesita nombre.'));
+  saveClient(entity.id, { name, website: String(req.body.website || '').trim() || null, logo_file: req.file ? req.file.filename : null });
+  res.redirect(withMsg('/admin/entidades', true, `${name} agregada al perfil de ${entity.name}.`));
+});
+app.post('/admin/clientes/:id/borrar', (req, res) => {
+  const c = q.client(Number(req.params.id));
+  if (c) deleteClient(c.id);
+  res.redirect(withMsg('/admin/entidades', true, c ? `${c.name} se quitó del perfil.` : 'No encontrada.'));
 });
 
 function signerFields(b, files = {}) {

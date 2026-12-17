@@ -1,10 +1,11 @@
 {
   "name": "certificados",
   "version": "1.0.0",
-  "description": "Emisión y validación de diplomas y certificados con QR",
+  "description": "Emisi\u00f3n y validaci\u00f3n de diplomas y certificados con QR",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "build:client": "node build.mjs"
   },
   "keywords": [],
   "author": "",
@@ -19,5 +20,13 @@
   },
   "engines": {
     "node": ">=22.5"
+  },
+  "devDependencies": {
+    "@remotion/player": "^4.0.550",
+    "esbuild": "^0.28.2",
+    "motion": "^15.0.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.550"
   }
 }

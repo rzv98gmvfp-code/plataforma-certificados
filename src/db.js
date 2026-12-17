@@ -78,6 +78,19 @@ CREATE TABLE IF NOT EXISTS email_log (
   const certCols = db.prepare('PRAGMA table_info(certificates)').all().map((c) => c.name);
   // Firmantes con que se emitió cada documento (nombre y cargo congelados al emitir)
   if (!certCols.includes('signers_json')) db.exec('ALTER TABLE certificates ADD COLUMN signers_json TEXT');
+  // Perfil público de la entidad
+  for (const [col, type] of [['tagline', 'TEXT'], ['about', 'TEXT'], ['linkedin_url', 'TEXT'], ['accent_color', 'TEXT']]) {
+    if (!cols.includes(col)) db.exec(`ALTER TABLE entities ADD COLUMN ${col} ${type}`);
+  }
+  db.exec(`CREATE TABLE IF NOT EXISTS clients (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    entity_id INTEGER NOT NULL REFERENCES entities(id),
+    name TEXT NOT NULL,
+    logo_file TEXT,
+    website TEXT,
+    sort INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT DEFAULT (datetime('now'))
+  )`);
 }
 
 // Las entidades creadas antes de existir los firmantes pasan su firma única a la tabla de firmantes
@@ -142,6 +155,14 @@ const q = {
   activeSigners: () => db.prepare('SELECT * FROM signers WHERE active = 1 ORDER BY entity_id, is_default DESC, id').all(),
   signer: (id) => db.prepare('SELECT * FROM signers WHERE id = ?').get(id),
   defaultSigners: (entityId) => db.prepare('SELECT * FROM signers WHERE entity_id = ? AND active = 1 AND is_default = 1 ORDER BY id LIMIT 2').all(entityId),
+  clients: (entityId) => db.prepare('SELECT * FROM clients WHERE entity_id = ? ORDER BY sort, id').all(entityId),
+  client: (id) => db.prepare('SELECT * FROM clients WHERE id = ?').get(id),
+  // Cifras públicas del perfil: solo documentos vigentes, sin datos personales
+  entityStats: (entityId) => db.prepare(`SELECT COUNT(*) AS documents, COALESCE(SUM(hours),0) AS hours,
+      COUNT(DISTINCT recipient_email) AS people, COUNT(DISTINCT course) AS programs
+      FROM certificates WHERE entity_id = ? AND status = 'valid'`).get(entityId),
+  entityPrograms: (entityId) => db.prepare(`SELECT course, MAX(hours) AS hours, COUNT(*) AS documents
+      FROM certificates WHERE entity_id = ? AND status = 'valid' GROUP BY course ORDER BY documents DESC, course LIMIT 12`).all(entityId),
   stats: () => db.prepare(`SELECT
       (SELECT COUNT(*) FROM certificates) AS total,
       (SELECT COUNT(*) FROM certificates WHERE status = 'valid') AS valid,
@@ -158,6 +179,9 @@ function createEntity(e) {
     e.contact_email || null, e.logo_file || null, e.color || '#1f3a8a', e.signer_name || null, e.signer_title || null,
     e.linkedin_org_id || null, e.city || null, e.active === 0 ? 0 : 1, e.signature_mode || 'generated',
     e.signature_file || null, e.signature_font || 'great-vibes');
+  if (e.tagline || e.about || e.linkedin_url || e.accent_color) {
+    updateEntity(r.lastInsertRowid, { tagline: e.tagline, about: e.about, linkedin_url: e.linkedin_url, accent_color: e.accent_color });
+  }
   return q.entity(r.lastInsertRowid);
 }
 
@@ -166,12 +190,19 @@ function updateEntity(id, e) {
   const m = { ...cur, ...e };
   db.prepare(`UPDATE entities SET name=?, prefix=?, legal_name=?, website=?, contact_email=?, logo_file=?, color=?,
       signer_name=?, signer_title=?, linkedin_org_id=?, city=?, active=?, signature_mode=?, signature_file=?,
-      signature_font=? WHERE id=?`)
+      signature_font=?, tagline=?, about=?, linkedin_url=?, accent_color=? WHERE id=?`)
     .run(m.name, m.prefix, m.legal_name, m.website, m.contact_email, m.logo_file, m.color, m.signer_name,
       m.signer_title, m.linkedin_org_id, m.city, m.active ? 1 : 0, m.signature_mode || 'generated', m.signature_file || null,
-      m.signature_font || 'great-vibes', id);
+      m.signature_font || 'great-vibes', m.tagline || null, m.about || null, m.linkedin_url || null, m.accent_color || null, id);
   return q.entity(id);
 }
+
+function saveClient(entityId, c) {
+  const n = db.prepare('SELECT COALESCE(MAX(sort),0) + 1 AS n FROM clients WHERE entity_id = ?').get(entityId).n;
+  db.prepare('INSERT INTO clients (entity_id, name, logo_file, website, sort) VALUES (?,?,?,?,?)')
+    .run(entityId, c.name, c.logo_file || null, c.website || null, n);
+}
+const deleteClient = (id) => db.prepare('DELETE FROM clients WHERE id = ?').run(id);
 
 function saveSigner(id, entityId, s) {
   const cur = id ? q.signer(id) : {};
@@ -249,7 +280,7 @@ function seed() {
   const st = createEntity({
     slug: 'sprinteam', name: 'Sprinteam', prefix: 'ST', legal_name: 'Sprinteam Agile Solutions',
     website: 'https://sprinteam.example', contact_email: 'certificados@dojoevolve.com',
-    logo_file: copyLogo('sprinteam.png'), color: '#0c1034', city: 'Ciudad de México',
+    logo_file: copyLogo('sprinteam.png'), color: '#0c1034', city: 'Ciudad de México', tagline: 'Agile Solutions', accent_color: '#e6da1d',
   });
   saveSigner(null, st.id, { signer_name: 'David Sánchez', signer_title: 'Director de Negocios', is_default: 1 });
   saveSigner(null, st.id, { signer_name: 'Jair González', signer_title: 'Agile Lead Coach', is_default: 1,
@@ -269,4 +300,4 @@ function seed() {
 }
 seed();
 
-module.exports = { db, q, createEntity, updateEntity, saveSigner, signersFor, issueCertificate, setStatus, logEmail, verifySignature, LOGO_DIR, DATA_DIR };
+module.exports = { db, q, createEntity, updateEntity, saveClient, deleteClient, saveSigner, signersFor, issueCertificate, setStatus, logEmail, verifySignature, LOGO_DIR, DATA_DIR };

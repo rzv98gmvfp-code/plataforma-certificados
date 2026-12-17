@@ -58,3 +58,23 @@ Corre como app Node.js (Express, archivo de entrada `server.js`, sin paso de com
 publica como sitio Node.js con las variables anteriores configuradas en el sitio.
 
 Las fuentes manuscritas de `public/fonts` (Great Vibes, Dancing Script, Allura) tienen licencia SIL OFL.
+
+## Perfil público de empresas
+
+Cada entidad tiene su página en `/entidades/<slug>`. Incluye:
+
+- Una portada animada hecha con Remotion (`@remotion/player`).
+- Contadores y aparición de secciones con Motion.
+- Un carrusel con las empresas con las que trabaja.
+- Los programas certificados y un verificador de folio.
+
+El texto, el lema, el color de acento, el enlace a LinkedIn y los logos de las empresas se editan en **Admin → Entidades**.
+
+El código del navegador está en `client/` y se compila a `public/build/profile.js`, que se incluye ya compilado en el repositorio:
+
+```bash
+npm install
+npm run build:client
+```
+
+> Licencia de Remotion: es gratis para personas y organizaciones de hasta 3 personas. Las empresas más grandes necesitan una licencia de pago (https://www.remotion.dev/license). Motion es MIT.

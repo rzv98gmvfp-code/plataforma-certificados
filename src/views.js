@@ -2,6 +2,13 @@
 const { signersFor } = require('./db');
 const { hoursLabel, esc, formatDate, maskEmail, shareLinks, hasLogo, BASE_URL, SIGNATURE_FONTS, signatureFont, signatureKind } = require('./util');
 
+const { LOGO_MARK } = require('./brand');
+
+// Enlaces externos escritos sin protocolo ("www.empresa.com") se volvían relativos al sitio
+const extUrl = (u) => (!u ? '' : /^https?:\/\//i.test(u) ? u : `https://${u}`);
+const shortUrl = (u) => String(u || '').replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/$/, '');
+const fileUrl = (f) => `/logos/${encodeURIComponent(f)}`;
+
 const signatureUrl = (e) => `/logos/${encodeURIComponent(e.signature_file)}`;
 function signatureHtml(e) {
   const kind = signatureKind(e);
@@ -15,16 +22,17 @@ const logoImg = (e, cls = '') => (logoUrl(e)
   ? `<img class="${cls}" src="${logoUrl(e)}" alt="Logo de ${esc(e.name)}">`
   : `<span class="${cls} logo-text" style="color:${esc(e.color)}">${esc(e.name)}</span>`);
 
-function layout({ title, body, head = '', admin = false }) {
+function layout({ title, body, head = '', admin = false, scripts = '', bodyClass = '' }) {
   return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title>${head}
+<link rel="icon" href="/public/brand/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/public/styles.css"></head>
-<body><header class="topbar"><a class="brand" href="/">✓ <b>Valida</b>Certificados</a>
+<body class="${bodyClass}"><header class="topbar"><a class="brand" href="/">${LOGO_MARK('hdr')}<span><b>Valida</b>Certificados</span></a>
 <nav><a href="/">Verificar</a><a href="/entidades">Entidades emisoras</a>${admin ? '<a href="/admin">Panel</a><a href="/admin/emitir">Emitir</a><a href="/admin/entidades">Entidades</a>' : ''}</nav></header>
 <main>${body}</main>
 <footer>Registro digital de diplomas y certificados · ${new Date().getFullYear()}</footer>
-<script src="/public/app.js"></script></body></html>`;
+<script src="/public/app.js"></script>${scripts}</body></html>`;
 }
 
 function home(entities, error) {
@@ -45,12 +53,92 @@ function entityGrid(entities) {
   return `<div class="grid">${entities.map((e) => `
   <article class="card entity ${e.active ? '' : 'inactive'}" style="--c:${esc(e.color)}">
     <div class="logo-box">${logoImg(e)}</div>
-    <h3>${esc(e.name)}</h3>
+    <h3><a class="stretched" href="/entidades/${encodeURIComponent(e.slug)}">${esc(e.name)}</a></h3>
     <p class="muted">${esc(e.legal_name || '')}</p>
     <p>Prefijo de folio: <code>${esc(e.prefix)}</code>${e.issued !== undefined ? ` · ${e.issued} emitidos` : ''}</p>
-    ${e.website ? `<p><a href="${esc(e.website)}" rel="noopener" target="_blank">${esc(e.website.replace(/^https?:\/\//, ''))}</a></p>` : ''}
-    <span class="pill ${e.active ? 'ok' : ''}">${e.active ? 'Activa' : 'Inactiva'}</span>
+    ${e.website ? `<p><a class="above" href="${esc(extUrl(e.website))}" rel="noopener" target="_blank">${esc(shortUrl(e.website))}</a></p>` : ''}
+    <div class="card-foot"><span class="pill ${e.active ? 'ok' : ''}">${e.active ? 'Activa' : 'Inactiva'}</span><span class="go">Ver perfil →</span></div>
   </article>`).join('')}</div>`;
+}
+
+function entityProfile(e, { stats, programs, clients }) {
+  const accent = e.accent_color || '#14b8a6';
+  const heroProps = {
+    name: e.name, tagline: e.tagline || '', color: e.color || '#1f3a8a', accent,
+    logoUrl: logoUrl(e) ? `${BASE_URL}${logoUrl(e)}` : null,
+    stats: { documents: stats.documents, hours: stats.hours, people: stats.people },
+    clients: clients.map((c) => ({ name: c.name, logoUrl: c.logo_file ? `${BASE_URL}${fileUrl(c.logo_file)}` : null })),
+  };
+  const statCard = (value, label, icon) => `<div class="stat-card"><span class="stat-icon">${icon}</span>
+    <b data-count="${value}">${Number(value).toLocaleString('es-MX')}</b><span>${label}</span></div>`;
+  const icons = {
+    doc: '<svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z M14 3v5h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+    clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    people: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5M15.5 5.5a3 3 0 010 6M17 14.2c2 .6 3.2 2.2 3.6 4.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    book: '<svg viewBox="0 0 24 24"><path d="M4 5.5C6.5 4 9.5 4 12 5.5 14.5 4 17.5 4 20 5.5V19c-2.5-1.5-5.5-1.5-8 0-2.5-1.5-5.5-1.5-8 0z M12 5.5V19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+  };
+  const head = `<meta property="og:type" content="profile">
+<meta property="og:title" content="${esc(`${e.name} · Entidad emisora verificada`)}">
+<meta property="og:description" content="${esc(e.tagline || `Diplomas y certificados de ${e.name}, verificables con código QR.`)}">
+${logoUrl(e) ? `<meta property="og:image" content="${esc(BASE_URL + logoUrl(e))}">` : ''}`;
+  return layout({
+    title: `${e.name} · Perfil de entidad emisora`, head, bodyClass: 'profile-page',
+    scripts: '<script type="module" src="/public/build/profile.js"></script>',
+    body: `
+<section class="p-hero" data-hero data-props="${esc(JSON.stringify(heroProps))}" style="--c:${esc(e.color)};--a:${esc(accent)}">
+  <div data-hero-player></div>
+  <div class="p-hero-fallback" data-hero-fallback><div class="logo-card">${logoImg(e)}</div><h1>${esc(e.name)}</h1></div>
+</section>
+
+<section class="p-head" data-reveal style="--c:${esc(e.color)};--a:${esc(accent)}">
+  <div class="p-logo">${logoImg(e)}</div>
+  <div class="p-title">
+    <div class="p-badges"><span class="pill verified">${LOGO_MARK('pb')} Entidad emisora verificada</span>
+      ${e.active ? '<span class="pill ok">Activa</span>' : '<span class="pill">Inactiva</span>'}
+      ${e.city ? `<span class="pill">${esc(e.city)}</span>` : ''}</div>
+    <h1>${esc(e.name)}</h1>
+    ${e.tagline ? `<p class="p-tagline">${esc(e.tagline)}</p>` : ''}
+    ${e.legal_name && e.legal_name !== e.name ? `<p class="muted">${esc(e.legal_name)}</p>` : ''}
+  </div>
+  <div class="p-actions">
+    ${e.website ? `<a class="btn" href="${esc(extUrl(e.website))}" target="_blank" rel="noopener">Sitio web ↗</a>` : ''}
+    ${e.linkedin_url ? `<a class="btn linkedin" href="${esc(extUrl(e.linkedin_url))}" target="_blank" rel="noopener">LinkedIn ↗</a>` : ''}
+    <a class="btn primary" href="#verificar">Verificar un documento</a>
+  </div>
+</section>
+
+<section class="p-stats" data-stagger>
+  ${statCard(stats.documents, 'Documentos emitidos', icons.doc)}
+  ${statCard(stats.hours, 'Horas certificadas', icons.clock)}
+  ${statCard(stats.people, 'Personas certificadas', icons.people)}
+  ${statCard(stats.programs, 'Programas', icons.book)}
+</section>
+
+${e.about ? `<section class="p-section" data-reveal><h2>Acerca de ${esc(e.name)}</h2>
+  <div class="p-about">${esc(e.about).split(/\n{2,}/).map((para) => `<p>${para.replace(/\n/g, '<br>')}</p>`).join('')}</div></section>` : ''}
+
+${clients.length ? `<section class="p-section" data-reveal><h2>Empresas con las que trabajamos</h2>
+  <div class="marquee" tabindex="-1"><div class="marquee-track" data-marquee>
+    ${clients.map((c) => {
+      const inner = c.logo_file ? `<img src="${fileUrl(c.logo_file)}" alt="${esc(c.name)}" loading="lazy">` : `<span>${esc(c.name)}</span>`;
+      return `<div class="client" title="${esc(c.name)}">${c.website ? `<a href="${esc(extUrl(c.website))}" target="_blank" rel="noopener">${inner}</a>` : inner}</div>`;
+    }).join('')}
+  </div></div></section>` : ''}
+
+${programs.length ? `<section class="p-section" data-reveal><h2>Programas certificados</h2>
+  <div class="programs" data-stagger>${programs.map((p) => `<article class="program" style="--c:${esc(e.color)};--a:${esc(accent)}">
+    <h3>${esc(p.course)}</h3>
+    <p>${p.hours > 0 ? `<span class="pill">${hoursLabel(p.hours)}</span> ` : ''}<span class="muted">${p.documents} ${p.documents === 1 ? 'documento emitido' : 'documentos emitidos'}</span></p>
+  </article>`).join('')}</div></section>` : ''}
+
+<section class="p-verify" id="verificar" data-reveal style="--c:${esc(e.color)};--a:${esc(accent)}">
+  <div><h2>¿Recibiste un documento de ${esc(e.name)}?</h2>
+  <p>Escanea su código QR o escribe el folio para confirmar que es auténtico.</p></div>
+  <form class="verify" action="/verificar" method="get">
+    <input name="folio" placeholder="Ej. ${esc(e.prefix)}-${new Date().getFullYear()}-7K3QH9XA" required autocomplete="off" autocapitalize="characters">
+    <button>Verificar</button>
+  </form>
+</section>` });
 }
 
 function registry(entities) {
@@ -269,14 +357,31 @@ function signersSection(entity, signers) {
   <details class="subpanel"><summary><b>+ Agregar firmante</b></summary>${signerForm(entity, null)}</details>`;
 }
 
-function adminEntities(entities, flash, signersByEntity = {}) {
+function clientsSection(entity, clients) {
+  return `<h3>Empresas con las que trabajan <a class="tiny" href="/entidades/${encodeURIComponent(entity.slug)}" target="_blank">ver perfil ↗</a></h3>
+  <p class="muted tiny">Aparecen en el perfil público como carrusel de logos. Usa logos con permiso de cada empresa.</p>
+  <div class="client-admin">${clients.map((c) => `<div class="client-chip">
+    ${c.logo_file ? `<img src="${fileUrl(c.logo_file)}" alt="">` : ''}<span>${esc(c.name)}</span>
+    <form method="post" action="/admin/clientes/${c.id}/borrar" data-confirm="¿Quitar ${esc(c.name)} del perfil?"><input type="hidden" name="reason"><button class="link danger" title="Quitar">✕</button></form>
+  </div>`).join('') || '<span class="muted tiny">Aún no hay empresas.</span>'}</div>
+  <form class="form client-add" method="post" enctype="multipart/form-data" action="/admin/entidades/${entity.id}/clientes">
+    <div class="cols3"><label>Empresa<input name="name" required></label><label>Sitio web (opcional)<input name="website"></label>
+    <label>Logo (PNG, JPG o WebP)<input type="file" name="logo" accept="image/png,image/jpeg,image/webp"></label></div>
+    <button class="btn">+ Agregar empresa</button>
+  </form>`;
+}
+
+function adminEntities(entities, flash, signersByEntity = {}, clientsByEntity = {}) {
   const field = (e, name, label, attrs = '') =>
     `<label>${label}<input name="${name}" value="${esc(e ? e[name] ?? '' : '')}" ${attrs}></label>`;
   const form = (e) => `<form class="form" method="post" enctype="multipart/form-data" action="${e ? `/admin/entidades/${e.id}` : '/admin/entidades'}">
     <div class="cols">${field(e, 'name', 'Nombre', 'required')}${field(e, 'prefix', 'Prefijo de folio', 'required maxlength="5" pattern="[A-Za-z0-9]+"')}</div>
     <div class="cols">${e ? '' : field(e, 'slug', 'Identificador (slug)', 'required pattern="[a-z0-9-]+"')}${field(e, 'legal_name', 'Razón social')}</div>
-    <div class="cols">${field(e, 'website', 'Sitio web', 'type="url"')}${field(e, 'contact_email', 'Correo de la entidad', 'type="email"')}</div>
+    <div class="cols">${field(e, 'website', 'Sitio web', 'placeholder="www.empresa.com"')}${field(e, 'contact_email', 'Correo de la entidad', 'type="email"')}</div>
     <div class="cols">${field(e, 'city', 'Ciudad')}${field(e, 'linkedin_org_id', 'ID numérico de la empresa en LinkedIn (opcional)', 'placeholder="Ej. 12345678, o pega la URL de administración"')}</div>
+    <div class="cols">${field(e, 'tagline', 'Lema (aparece en el perfil)', 'maxlength="80" placeholder="Ej. Agile Solutions"')}${field(e, 'linkedin_url', 'Página de LinkedIn (enlace)', 'placeholder="linkedin.com/company/mi-empresa"')}</div>
+    <label>Acerca de la empresa (perfil público)<textarea name="about" rows="4" maxlength="1200" placeholder="Quiénes son, qué formación ofrecen, a quién va dirigida…">${esc(e ? e.about || '' : '')}</textarea></label>
+    <div class="cols"><label>Color de acento<input type="color" name="accent_color" value="${esc(e ? e.accent_color || '#14b8a6' : '#14b8a6')}"></label><span></span></div>
     <div class="cols"><label>Color de marca<input type="color" name="color" value="${esc(e ? e.color : '#1f3a8a')}"></label>
     <label>Logo (PNG o JPG)<input type="file" name="logo" accept="image/png,image/jpeg"></label></div>
     <label class="check"><input type="checkbox" name="active" value="1" ${!e || e.active ? 'checked' : ''}> Activa (puede emitir y sus documentos validan)</label>
@@ -284,8 +389,8 @@ function adminEntities(entities, flash, signersByEntity = {}) {
   return layout({ admin: true, title: 'Entidades emisoras', body: `
 <h1>Entidades emisoras</h1>
 ${flash ? `<p class="alert ${flash.ok ? 'ok' : 'bad'}">${esc(flash.msg)}</p>` : ''}
-${entities.map((e) => `<details class="panel"><summary><span class="logo-sm">${logoImg(e)}</span> <b>${esc(e.name)}</b> <code>${esc(e.prefix)}</code> · ${e.issued} emitidos ${e.active ? '' : '<span class="pill">Inactiva</span>'}</summary>${form(e)}${signersSection(e, signersByEntity[e.id] || [])}</details>`).join('')}
+${entities.map((e) => `<details class="panel"><summary><span class="logo-sm">${logoImg(e)}</span> <b>${esc(e.name)}</b> <code>${esc(e.prefix)}</code> · ${e.issued} emitidos ${e.active ? '' : '<span class="pill">Inactiva</span>'}</summary>${form(e)}${signersSection(e, signersByEntity[e.id] || [])}${clientsSection(e, clientsByEntity[e.id] || [])}</details>`).join('')}
 <details class="panel" open><summary><b>+ Registrar nueva entidad</b></summary>${form(null)}</details>` });
 }
 
-module.exports = { home, registry, certificatePage, notFound, adminDashboard, adminIssue, adminEntities };
+module.exports = { entityProfile, home, registry, certificatePage, notFound, adminDashboard, adminIssue, adminEntities };
