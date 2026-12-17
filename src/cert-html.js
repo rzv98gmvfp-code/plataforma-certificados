@@ -56,8 +56,8 @@ function certificateArt(cert, entity, { signers = [], templateId, qrSrc } = {}) 
     return `<div class="c-sig" ${box(x, sigY - 4 - markH, w)}><div class="sig-mark" style="height:${u(markH)}">${signatureMark(s, w)}</div>
       <span class="c-line"></span><b style="font-size:${u(11)}">${esc(s.signer_name || entity.name)}</b><small style="font-size:${u(9.5)}">${esc(s.signer_title || '')}</small></div>`;
   }).join('');
-  const dateTxt = `${esc(entity.city ? `${entity.city}, ` : '')}${formatDate(cert.issued_at)}`;
-  const date = `<div class="c-t c-muted" ${box(D.x, D.y, D.w, `font-size:${u(D.size)};text-align:${D.align};white-space:nowrap`)}>${dateTxt}</div>`;
+  const dateTxt = [entity.city ? esc(entity.city) : '', formatDate(cert.issued_at)].filter(Boolean).join('<br>');
+  const date = `<div class="c-t c-muted c-date" ${box(D.x, D.y, D.w, `font-size:${u(D.size)};line-height:1.2;text-align:${D.align};white-space:nowrap`)}>${dateTxt}</div>`;
   const qr = qrSrc || `/v/${encodeURIComponent(cert.code)}/qr.png`;
 
   const vars = `--u:calc(100cqw / ${W});--p:${K.p};--a:${K.a};--bg:${K.bg};--ink:${K.ink};--muted:${K.muted}`;

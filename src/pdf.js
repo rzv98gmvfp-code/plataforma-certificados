@@ -131,10 +131,10 @@ async function drawCert(doc, cert, entity) {
   if (signers.length) signers.slice(0, 2).forEach((sig, i) => drawSigner(sig, ...slots[i]));
   else drawSigner({ signer_name: entity.name, signer_title: '', signature_mode: 'none' }, ...slots[0]);
 
-  // Fecha (posición según el número de firmas, ver footerLayout)
-  const place = entity.city ? `${entity.city}, ` : '';
-  doc.font('Helvetica').fontSize(date.size).fillColor(gray)
-    .text(`${place}${formatDate(cert.issued_at)}`, date.x, date.y, { width: date.w, align: date.align, lineBreak: false });
+  // Fecha debajo del QR (ver footerLayout)
+  doc.font('Helvetica').fontSize(date.size).fillColor(gray);
+  [entity.city, formatDate(cert.issued_at)].filter(Boolean).forEach((line, i) =>
+    doc.text(line, date.x, date.y + i * date.size * 1.2, { width: date.w, align: date.align, lineBreak: false }));
 
   // QR de validación (sobre blanco, para que se lea en cualquier plantilla)
   doc.save().roundedRect(qrX - 4, qrY - 4, qrSize + 8, qrSize + 8, 4).fill('#ffffff').restore();

@@ -211,15 +211,13 @@ function footerLayout(T, count) {
   const sigY = H - 128;
   const qrSize = 84;
   const qrX = W - 66 - qrSize; // 692: pegado al margen derecho, dentro de los marcos de todas las plantillas
-  const qrY = H - 72 - 22 - qrSize; // 417: abajo, con espacio para folio y leyenda
+  const qrY = H - 111 - qrSize; // 400: deja espacio abajo para folio, leyenda y fecha
   const start = Math.max(70, T.x1 - 20);
   const room = qrX - 36 - start; // espacio libre a la izquierda del QR
   const w2 = Math.min(230, (room - 30) / 2);
   const slots = count >= 2 ? [[start, w2], [start + w2 + 30, w2]] : [[left ? start : start + 40, 230]];
-  // Fecha: con dos firmas va sobre el QR; con una, entre la firma y el QR
-  const date = count >= 2
-    ? { x: qrX + qrSize + 6 - 260, y: qrY - 20, w: 260, size: 10, align: 'right' } // termina alineada con el borde del QR
-    : { x: (slots[0][0] + slots[0][1] + qrX) / 2 - 105, y: sigY + 8, w: 210, size: 10, align: 'center' };
+  // Fecha: debajo del QR (bajo el folio), centrada; la ciudad en una línea y la fecha en otra
+  const date = { x: qrX + qrSize / 2 - 80, y: qrY + qrSize + 29, w: 160, size: 9, align: 'center' };
   return { sigY, qrSize, qrX, qrY, slots, date };
 }
 // Tamaño de la firma: 60 % a 160 % (100 = normal)
