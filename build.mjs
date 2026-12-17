@@ -1,14 +1,19 @@
-// Empaqueta el código del navegador del perfil (React + Remotion Player + Motion) en public/build/profile.js
+// Empaqueta el código del navegador (React + Remotion Player + Motion) en public/build/.
+// Dos páginas comparten un mismo bloque con React y Remotion (code splitting).
 import { build } from 'esbuild';
+import { rmSync } from 'node:fs';
 
+rmSync('public/build', { recursive: true, force: true });
 await build({
-  entryPoints: ['client/profile.jsx'],
+  entryPoints: { profile: 'client/profile.jsx', landing: 'client/landing.jsx' },
   bundle: true,
+  splitting: true,
   minify: true,
   format: 'esm',
   target: ['es2020'],
   jsx: 'automatic',
-  outfile: 'public/build/profile.js',
+  outdir: 'public/build',
+  chunkNames: 'chunk-[hash]',
   define: { 'process.env.NODE_ENV': '"production"' },
   legalComments: 'linked',
   logLevel: 'info',

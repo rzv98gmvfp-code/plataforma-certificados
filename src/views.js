@@ -3,6 +3,10 @@ const { signersFor } = require('./db');
 const { hoursLabel, esc, formatDate, maskEmail, shareLinks, hasLogo, BASE_URL, SIGNATURE_FONTS, signatureFont, signatureKind } = require('./util');
 
 const { LOGO_MARK } = require('./brand');
+const { layout, setViewer, alert } = require('./layout');
+const site = require('./views-site');
+const legal = require('./views-legal');
+const adm = require('./views-admin');
 
 // Enlaces externos escritos sin protocolo ("www.empresa.com") se volvían relativos al sitio
 const extUrl = (u) => (!u ? '' : /^https?:\/\//i.test(u) ? u : `https://${u}`);
@@ -21,34 +25,6 @@ const logoUrl = (e) => (hasLogo(e) ? `/logos/${encodeURIComponent(e.logo_file)}`
 const logoImg = (e, cls = '') => (logoUrl(e)
   ? `<img class="${cls}" src="${logoUrl(e)}" alt="Logo de ${esc(e.name)}">`
   : `<span class="${cls} logo-text" style="color:${esc(e.color)}">${esc(e.name)}</span>`);
-
-function layout({ title, body, head = '', admin = false, scripts = '', bodyClass = '' }) {
-  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)} · CertiAval</title>${head}
-<meta property="og:site_name" content="CertiAval">
-<link rel="icon" href="/public/brand/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/public/styles.css"></head>
-<body class="${bodyClass}"><header class="topbar"><a class="brand" href="/">${LOGO_MARK('hdr')}<span><b>Certi</b>Aval</span></a>
-<nav><a href="/">Verificar</a><a href="/entidades">Entidades emisoras</a>${admin ? '<a href="/admin">Panel</a><a href="/admin/emitir">Emitir</a><a href="/admin/entidades">Entidades</a>' : ''}</nav></header>
-<main>${body}</main>
-<footer>CertiAval · Registro digital de diplomas y certificados · ${new Date().getFullYear()}</footer>
-<script src="/public/app.js"></script>${scripts}</body></html>`;
-}
-
-function home(entities, error) {
-  return layout({ title: 'Verificar diploma o certificado', body: `
-<section class="hero">
-  <h1>Verifica un diploma o certificado</h1>
-  <p>Escanea el código QR del documento o escribe su folio para confirmar que fue emitido por una entidad registrada.</p>
-  <form class="verify" action="/verificar" method="get">
-    <input name="folio" placeholder="Ej. ST-2026-7K3QH9XA" required autocomplete="off" autocapitalize="characters">
-    <button>Verificar</button>
-  </form>
-  ${error ? `<p class="alert bad">${esc(error)}</p>` : ''}
-</section>
-<section><h2>Entidades emisoras registradas</h2>${entityGrid(entities)}</section>` });
-}
 
 function entityGrid(entities) {
   return `<div class="grid">${entities.map((e) => `
@@ -246,10 +222,14 @@ function notFound(code) {
 
 /* ---------- Administración ---------- */
 
-function adminDashboard(stats, certs, search, flash) {
-  return layout({ admin: true, title: 'Panel de emisión', body: `
-<h1>Panel de emisión</h1>
-${flash ? `<p class="alert ${flash.ok ? 'ok' : 'bad'}">${esc(flash.msg)}</p>` : ''}
+function adminDashboard({ stats, certs, search, flash, usage, entity, newLeads, usageAll }) {
+  const isAdmin = !entity;
+  return layout({ admin: true, active: 'panel', title: 'Documentos', body: `
+<div class="row between"><h1>${isAdmin ? 'Documentos de todas las empresas' : `Documentos de ${esc(entity.name)}`}</h1>
+<a class="btn primary" href="/admin/emitir">+ Emitir documentos</a></div>
+${alert(flash)}
+${isAdmin && newLeads ? `<p class="alert info"><b>${newLeads}</b> solicitud(es) de contratación nueva(s). <a href="/admin/solicitudes">Revisar</a></p>` : ''}
+${usage ? adm.usageCard(usage) : ''}
 <div class="stats">
   <div><b>${stats.total}</b><span>Emitidos</span></div>
   <div><b>${stats.valid}</b><span>Vigentes</span></div>
@@ -257,33 +237,35 @@ ${flash ? `<p class="alert ${flash.ok ? 'ok' : 'bad'}">${esc(flash.msg)}</p>` : 
   <div><b>${stats.hours}</b><span>Horas certificadas</span></div>
   <div><b>${stats.emails}</b><span>Correos enviados${stats.email_errors ? ` · <span class="bad-text">${stats.email_errors} fallidos</span>` : ''}</span></div>
 </div>
+${usageAll ? adm.usageTable(usageAll) : ''}
 <div class="row"><form method="get" class="search"><input name="q" value="${esc(search)}" placeholder="Buscar por folio, nombre, correo o programa"><button class="btn">Buscar</button></form>
-<a class="btn primary" href="/admin/emitir">+ Emitir diplomas</a></div>
+<a class="btn" href="/admin/exportar.csv">Exportar a Excel (CSV)</a></div>
 <div class="table-wrap"><table>
-<thead><tr><th>Folio</th><th>Titular</th><th>Programa</th><th>Horas</th><th>Emisor</th><th>Fecha</th><th>Estado</th><th></th></tr></thead>
+<thead><tr><th>Folio</th><th>Titular</th><th>Programa</th><th>Horas</th>${isAdmin ? '<th>Emisor</th>' : ''}<th>Fecha</th><th>Estado</th><th></th></tr></thead>
 <tbody>${certs.map((c) => `<tr>
   <td><a href="/v/${encodeURIComponent(c.code)}"><code>${esc(c.code)}</code></a></td>
   <td>${esc(c.recipient_name)}<br><small class="muted">${esc(c.recipient_email)}</small></td>
   <td>${esc(c.course)}<br><small class="muted">${esc(c.type)}</small></td>
-  <td>${c.hours > 0 ? c.hours : '<span class="muted">—</span>'}</td><td>${esc(c.entity_name)}</td><td>${c.issued_at}</td>
+  <td>${c.hours > 0 ? c.hours : '<span class="muted">—</span>'}</td>${isAdmin ? `<td>${esc(c.entity_name)}</td>` : ''}<td>${c.issued_at}</td>
   <td><span class="pill ${c.status === 'valid' ? 'ok' : 'bad'}">${c.status === 'valid' ? 'Vigente' : 'Revocado'}</span></td>
   <td class="nowrap">
+    <a class="link" href="/admin/certificados/${c.id}">Corregir</a>
     <form method="post" action="/admin/certificados/${c.id}/enviar"><button class="link">Enviar</button></form>
     ${c.status === 'valid'
       ? `<form method="post" action="/admin/certificados/${c.id}/revocar" data-confirm="¿Revocar ${esc(c.code)}? Dejará de validarse."><input type="hidden" name="reason" value=""><button class="link danger">Revocar</button></form>`
       : `<form method="post" action="/admin/certificados/${c.id}/reactivar"><button class="link">Reactivar</button></form>`}
-  </td></tr>`).join('') || '<tr><td colspan="8" class="muted">Sin resultados</td></tr>'}</tbody></table></div>` });
+  </td></tr>`).join('') || `<tr><td colspan="${isAdmin ? 8 : 7}" class="muted">Sin resultados</td></tr>`}</tbody></table></div>` });
 }
 
 function adminIssue(entities, flash, results = [], signers = []) {
   const today = new Date().toISOString().slice(0, 10);
-  return layout({ admin: true, title: 'Emitir diplomas', body: `
+  return layout({ admin: true, active: 'emitir', title: 'Emitir diplomas', body: `
 <h1>Emitir diplomas y certificados</h1>
 ${flash ? `<p class="alert ${flash.ok ? 'ok' : 'bad'}">${esc(flash.msg)}</p>` : ''}
 ${results.length ? `<div class="panel"><h2>Emitidos</h2><ul>${results.map((r) => `<li><a href="/v/${encodeURIComponent(r.code)}"><code>${esc(r.code)}</code></a> — ${esc(r.recipient_name)} ${r.mail ? `<small class="muted">(${esc(r.mail)})</small>` : ''}</li>`).join('')}</ul></div>` : ''}
 <form class="form panel" method="post" action="/admin/emitir">
   <div class="cols">
-    <label>Entidad emisora<select name="entity_id" required>${entities.map((e) => `<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select></label>
+    <label>Entidad emisora<select name="entity_id" required ${entities.length === 1 ? 'data-single' : ''}>${entities.map((e) => `<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select></label>
     <label>Tipo<select name="type"><option>Diploma</option><option>Certificado</option><option>Constancia</option></select></label>
   </div>
   <label>Programa / curso<input name="course" required placeholder="Programa de Agilidad y Scrum Master"></label>
@@ -372,7 +354,7 @@ function clientsSection(entity, clients) {
   </form>`;
 }
 
-function adminEntities(entities, flash, signersByEntity = {}, clientsByEntity = {}) {
+function adminEntities(entities, flash, signersByEntity = {}, clientsByEntity = {}, { isAdmin = true, plans = [], usageByEntity = {} } = {}) {
   const field = (e, name, label, attrs = '') =>
     `<label>${label}<input name="${name}" value="${esc(e ? e[name] ?? '' : '')}" ${attrs}></label>`;
   const form = (e) => `<form class="form" method="post" enctype="multipart/form-data" action="${e ? `/admin/entidades/${e.id}` : '/admin/entidades'}">
@@ -385,13 +367,20 @@ function adminEntities(entities, flash, signersByEntity = {}, clientsByEntity = 
     <div class="cols"><label>Color de acento<input type="color" name="accent_color" value="${esc(e ? e.accent_color || '#14b8a6' : '#14b8a6')}"></label><span></span></div>
     <div class="cols"><label>Color de marca<input type="color" name="color" value="${esc(e ? e.color : '#1f3a8a')}"></label>
     <label>Logo (PNG o JPG)<input type="file" name="logo" accept="image/png,image/jpeg"></label></div>
-    <label class="check"><input type="checkbox" name="active" value="1" ${!e || e.active ? 'checked' : ''}> Activa (puede emitir y sus documentos validan)</label>
+    ${isAdmin ? `<fieldset class="sigset"><legend>Plan y estado (solo administrador)</legend>
+      <div class="cols"><label>Plan<select name="plan_id"><option value="">Sin plan (sin límites)</option>${plans.map((p) => `<option value="${p.id}" ${e && e.plan_id === p.id ? 'selected' : ''}>${esc(p.name)}${p.doc_limit ? ` · ${p.doc_limit} docs/${esc(p.period)}` : ' · ilimitado'}</option>`).join('')}</select></label>
+      <label>Pagado hasta (opcional)<input type="date" name="plan_until" value="${esc(e ? e.plan_until || '' : '')}"></label></div>
+      <label class="check"><input type="checkbox" name="active" value="1" ${!e || e.active ? 'checked' : ''}> Activa (puede emitir y sus documentos validan)</label></fieldset>` : ''}
     <button class="btn primary">${e ? 'Guardar cambios' : 'Registrar entidad'}</button></form>`;
-  return layout({ admin: true, title: 'Entidades emisoras', body: `
-<h1>Entidades emisoras</h1>
-${flash ? `<p class="alert ${flash.ok ? 'ok' : 'bad'}">${esc(flash.msg)}</p>` : ''}
-${entities.map((e) => `<details class="panel"><summary><span class="logo-sm">${logoImg(e)}</span> <b>${esc(e.name)}</b> <code>${esc(e.prefix)}</code> · ${e.issued} emitidos ${e.active ? '' : '<span class="pill">Inactiva</span>'}</summary>${form(e)}${signersSection(e, signersByEntity[e.id] || [])}${clientsSection(e, clientsByEntity[e.id] || [])}</details>`).join('')}
-<details class="panel" open><summary><b>+ Registrar nueva entidad</b></summary>${form(null)}</details>` });
+  return layout({ admin: true, active: 'entidades', title: isAdmin ? 'Empresas emisoras' : 'Mi empresa', body: `
+<h1>${isAdmin ? 'Empresas emisoras' : 'Mi empresa'}</h1>
+${alert(flash)}
+${!isAdmin && entities[0] ? `<p class="muted">Aquí editas tu perfil público, tus firmantes y las empresas con las que trabajas. <a href="/entidades/${encodeURIComponent(entities[0].slug)}" target="_blank">Ver mi perfil ↗</a></p>` : ''}
+${entities.map((e) => `<details class="panel" ${entities.length === 1 ? 'open' : ''}><summary><span class="logo-sm">${logoImg(e)}</span> <b>${esc(e.name)}</b> <code>${esc(e.prefix)}</code> · ${e.issued} emitidos
+  ${usageByEntity[e.id] && usageByEntity[e.id].plan ? `<span class="pill">${esc(usageByEntity[e.id].plan.name)}</span>` : ''} ${e.active ? '' : '<span class="pill">Inactiva</span>'}</summary>
+  <h3>Datos y perfil público</h3>${form(e)}${signersSection(e, signersByEntity[e.id] || [])}${clientsSection(e, clientsByEntity[e.id] || [])}</details>`).join('')}
+${isAdmin ? `<details class="panel"><summary><b>+ Registrar nueva empresa</b></summary>${form(null)}</details>` : ''}` });
 }
 
-module.exports = { entityProfile, home, registry, certificatePage, notFound, adminDashboard, adminIssue, adminEntities };
+module.exports = { setViewer, entityProfile, registry, certificatePage, notFound, adminDashboard, adminIssue, adminEntities,
+  ...site, ...legal, ...adm.views };

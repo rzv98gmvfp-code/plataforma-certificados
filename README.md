@@ -80,3 +80,14 @@ npm run build:client
 ```
 
 > Licencia de Remotion: es gratis para personas y organizaciones de hasta 3 personas. Las empresas más grandes necesitan una licencia de pago (https://www.remotion.dev/license). Motion es MIT.
+
+
+## Cuentas, planes y textos legales
+
+- **Inicio de sesión:** `/entrar`. La cuenta maestra usa `ADMIN_USER` y `ADMIN_PASSWORD`. Desde **Usuarios** se crean administradores y cuentas de empresa.
+- **Cuentas de empresa:** cada una ve y administra solo su empresa. Puede emitir (también de forma masiva), corregir, revocar, reenviar y exportar documentos, editar su perfil público, sus firmantes y sus clientes, y gestionar su equipo.
+- **Planes de pago:** se editan en **Planes**. Cada plan define precio, periodo, documentos por periodo, usuarios y un enlace de pago opcional. Se publican en `/planes` y en la portada. El administrador asigna el plan a cada empresa y la fecha hasta la que está pagado. Al llegar al límite, la empresa no puede emitir más hasta el siguiente periodo.
+- **Solicitudes:** el formulario `/contratar` guarda cada solicitud y avisa por correo al contacto definido en **Ajustes**.
+- **Textos legales:** `/privacidad` y `/terminos`. Los datos del responsable (razón social, domicilio, correos) se capturan en **Ajustes**. Son un texto base y deben revisarse con un abogado.
+- **Portada:** `/`, con un video hecho en Remotion (`client/LandingHero.jsx`) y animaciones de Motion.
+- **Logo:** está en `public/brand/`. Incluye el símbolo, el logo completo y el favicon.

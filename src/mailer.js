@@ -53,4 +53,17 @@ async function sendCertificate(cert, entity, to) {
   return { mode: 'smtp' };
 }
 
-module.exports = { sendCertificate, smtpReady };
+// Aviso interno (p. ej. nueva solicitud de contratación). En modo demo se guarda en data/outbox.
+async function sendNotice({ to, subject, text, replyTo }) {
+  if (!to) return { mode: 'skip' };
+  const fromAddress = process.env.MAIL_FROM_ADDRESS || process.env.SMTP_USER || 'no-reply@localhost';
+  const info = await transport.sendMail({ from: `"CertiAval" <${fromAddress}>`, to, replyTo, subject, text });
+  if (!smtpReady) {
+    fs.mkdirSync(OUTBOX, { recursive: true });
+    fs.writeFileSync(path.join(OUTBOX, `${Date.now()}-aviso.eml`), info.message);
+    return { mode: 'demo' };
+  }
+  return { mode: 'smtp' };
+}
+
+module.exports = { sendCertificate, sendNotice, smtpReady };

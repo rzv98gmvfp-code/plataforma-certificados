@@ -42,12 +42,11 @@ function Background({ color, accent }) {
 }
 
 function Seal({ size = 40 }) {
+  // Símbolo de CertiAval: una "C" que se cierra con una palomita
   return (
     <svg width={size} height={size} viewBox="0 0 64 64">
-      <path d="M22 40 L16 60 L24 55.5 L28.5 62 L32 44Z" fill="#14b8a6" />
-      <path d="M42 40 L48 60 L40 55.5 L35.5 62 L32 44Z" fill="#0d9488" />
-      <circle cx="32" cy="28" r="20" fill="#2b4bd8" />
-      <path d="M24.5 28.5 L30 34 L40.5 22.5" fill="none" stroke="#fff" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M47.5 17.5 A21 21 0 1 0 49 44" fill="none" stroke="#a5b4fc" strokeWidth="9" strokeLinecap="round" />
+      <path d="M22 33 L30 41 L57 12" fill="none" stroke="#2dd4bf" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

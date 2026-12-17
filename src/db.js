@@ -93,6 +93,47 @@ CREATE TABLE IF NOT EXISTS email_log (
   )`);
 }
 
+// Cuentas, planes, solicitudes y ajustes de la plataforma
+db.exec(`
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'entity', -- admin = toda la plataforma; entity = solo su empresa
+  entity_id INTEGER REFERENCES entities(id),
+  active INTEGER NOT NULL DEFAULT 1,
+  last_login TEXT,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS plans (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  tagline TEXT,
+  price_mxn INTEGER,            -- NULL = precio a cotizar
+  period TEXT NOT NULL DEFAULT 'mes',
+  doc_limit INTEGER NOT NULL DEFAULT 0,   -- documentos por periodo; 0 = ilimitados
+  user_limit INTEGER NOT NULL DEFAULT 0,  -- 0 = ilimitados
+  features TEXT,                -- una característica por línea
+  payment_url TEXT,             -- enlace de pago (Mercado Pago, Stripe, etc.)
+  highlighted INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1,
+  sort INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS leads (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL, company TEXT, email TEXT NOT NULL, phone TEXT,
+  plan_id INTEGER, message TEXT, status TEXT NOT NULL DEFAULT 'nuevo',
+  created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+`);
+{
+  const cols = db.prepare('PRAGMA table_info(entities)').all().map((c) => c.name);
+  if (!cols.includes('plan_id')) db.exec('ALTER TABLE entities ADD COLUMN plan_id INTEGER');
+  if (!cols.includes('plan_until')) db.exec('ALTER TABLE entities ADD COLUMN plan_until TEXT');
+}
+
 // Las entidades creadas antes de existir los firmantes pasan su firma única a la tabla de firmantes
 function migrateLegacySigners() {
   for (const e of db.prepare(`SELECT * FROM entities e WHERE signer_name IS NOT NULL AND signer_name <> ''
@@ -112,6 +153,8 @@ function loadSecret() {
   return fs.readFileSync(f, 'utf8').trim();
 }
 const SECRET = loadSecret();
+// Llave para firmar las cookies de sesión (derivada del secreto, distinta de la de los documentos)
+const SESSION_KEY = crypto.createHmac('sha256', SECRET).update('certiaval-session-v1').digest();
 
 function sign(cert, entity) {
   const payload = [cert.code, entity.slug, cert.type, cert.recipient_name, cert.recipient_email.toLowerCase(),
@@ -163,13 +206,39 @@ const q = {
       FROM certificates WHERE entity_id = ? AND status = 'valid'`).get(entityId),
   entityPrograms: (entityId) => db.prepare(`SELECT course, MAX(hours) AS hours, COUNT(*) AS documents
       FROM certificates WHERE entity_id = ? AND status = 'valid' GROUP BY course ORDER BY documents DESC, course LIMIT 12`).all(entityId),
-  stats: () => db.prepare(`SELECT
-      (SELECT COUNT(*) FROM certificates) AS total,
-      (SELECT COUNT(*) FROM certificates WHERE status = 'valid') AS valid,
-      (SELECT COUNT(*) FROM certificates WHERE status = 'revoked') AS revoked,
-      (SELECT COALESCE(SUM(hours),0) FROM certificates WHERE status = 'valid') AS hours,
-      (SELECT COUNT(*) FROM email_log WHERE mode <> 'error') AS emails,
-      (SELECT COUNT(*) FROM email_log WHERE mode = 'error') AS email_errors`).get(),
+  // Cifras del panel; con entityId, solo las de esa empresa
+  stats: (entityId = null) => {
+    const w = entityId ? 'AND c.entity_id = ' + Number(entityId) : '';
+    return db.prepare(`SELECT
+      (SELECT COUNT(*) FROM certificates c WHERE 1=1 ${w}) AS total,
+      (SELECT COUNT(*) FROM certificates c WHERE status = 'valid' ${w}) AS valid,
+      (SELECT COUNT(*) FROM certificates c WHERE status = 'revoked' ${w}) AS revoked,
+      (SELECT COALESCE(SUM(hours),0) FROM certificates c WHERE status = 'valid' ${w}) AS hours,
+      (SELECT COUNT(*) FROM email_log l JOIN certificates c ON c.id = l.certificate_id WHERE mode <> 'error' ${w}) AS emails,
+      (SELECT COUNT(*) FROM email_log l JOIN certificates c ON c.id = l.certificate_id WHERE mode = 'error' ${w}) AS email_errors`).get();
+  },
+  certsFor: (entityId, search = '') => {
+    const like = `%${search}%`;
+    return db.prepare(`SELECT c.*, e.name AS entity_name FROM certificates c JOIN entities e ON e.id = c.entity_id
+      WHERE c.entity_id = ? AND (c.code LIKE ? OR c.recipient_name LIKE ? OR c.recipient_email LIKE ? OR c.course LIKE ?)
+      ORDER BY c.id DESC LIMIT 500`).all(entityId, like, like, like, like);
+  },
+  publicStats: () => db.prepare(`SELECT
+      (SELECT COUNT(*) FROM certificates WHERE status = 'valid') AS documents,
+      (SELECT COUNT(*) FROM entities WHERE active = 1) AS entities,
+      (SELECT COALESCE(SUM(hours),0) FROM certificates WHERE status = 'valid') AS hours`).get(),
+  users: () => db.prepare(`SELECT u.*, e.name AS entity_name FROM users u LEFT JOIN entities e ON e.id = u.entity_id
+      ORDER BY u.role, e.name, u.name`).all(),
+  usersOf: (entityId) => db.prepare('SELECT * FROM users WHERE entity_id = ? ORDER BY name').all(entityId),
+  user: (id) => db.prepare('SELECT * FROM users WHERE id = ?').get(id),
+  userByEmail: (email) => db.prepare('SELECT * FROM users WHERE email = ?').get(String(email || '').toLowerCase()),
+  plans: () => db.prepare('SELECT * FROM plans ORDER BY sort, id').all(),
+  activePlans: () => db.prepare('SELECT * FROM plans WHERE active = 1 ORDER BY sort, id').all(),
+  plan: (id) => db.prepare('SELECT * FROM plans WHERE id = ?').get(id),
+  leads: () => db.prepare(`SELECT l.*, p.name AS plan_name FROM leads l LEFT JOIN plans p ON p.id = l.plan_id
+      ORDER BY l.id DESC LIMIT 500`).all(),
+  lead: (id) => db.prepare('SELECT * FROM leads WHERE id = ?').get(id),
+  newLeads: () => db.prepare("SELECT COUNT(*) AS n FROM leads WHERE status = 'nuevo'").get().n,
 };
 
 function createEntity(e) {
@@ -190,10 +259,10 @@ function updateEntity(id, e) {
   const m = { ...cur, ...e };
   db.prepare(`UPDATE entities SET name=?, prefix=?, legal_name=?, website=?, contact_email=?, logo_file=?, color=?,
       signer_name=?, signer_title=?, linkedin_org_id=?, city=?, active=?, signature_mode=?, signature_file=?,
-      signature_font=?, tagline=?, about=?, linkedin_url=?, accent_color=? WHERE id=?`)
+      signature_font=?, tagline=?, about=?, linkedin_url=?, accent_color=?, plan_id=?, plan_until=? WHERE id=?`)
     .run(m.name, m.prefix, m.legal_name, m.website, m.contact_email, m.logo_file, m.color, m.signer_name,
       m.signer_title, m.linkedin_org_id, m.city, m.active ? 1 : 0, m.signature_mode || 'generated', m.signature_file || null,
-      m.signature_font || 'great-vibes', m.tagline || null, m.about || null, m.linkedin_url || null, m.accent_color || null, id);
+      m.signature_font || 'great-vibes', m.tagline || null, m.about || null, m.linkedin_url || null, m.accent_color || null, m.plan_id || null, m.plan_until || null, id);
   return q.entity(id);
 }
 
@@ -267,6 +336,122 @@ function logEmail(certId, to, mode) {
   db.prepare('INSERT INTO email_log (certificate_id, to_email, mode) VALUES (?,?,?)').run(certId, to, mode);
 }
 
+
+/* ---------- Ajustes de la plataforma (datos legales y de contacto) ---------- */
+const SETTING_DEFAULTS = {
+  operator_name: 'CertiAval', operator_legal_name: '', operator_rfc: '', operator_address: '',
+  contact_email: process.env.SMTP_USER || '', privacy_email: '', phone: '', legal_updated: '2026-12-17',
+};
+function getSettings() {
+  const rows = Object.fromEntries(db.prepare('SELECT key, value FROM settings').all().map((r) => [r.key, r.value]));
+  return { ...SETTING_DEFAULTS, ...rows };
+}
+function saveSettings(obj) {
+  const st = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
+  for (const k of Object.keys(SETTING_DEFAULTS)) if (k in obj) st.run(k, String(obj[k] ?? '').trim());
+}
+
+/* ---------- Cuentas ---------- */
+function hashPassword(pw) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  return `${salt}:${crypto.scryptSync(String(pw), salt, 64).toString('hex')}`;
+}
+function checkPassword(pw, stored) {
+  const [salt, hash] = String(stored || '').split(':');
+  if (!salt || !hash) return false;
+  const a = crypto.scryptSync(String(pw), salt, 64), b = Buffer.from(hash, 'hex');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+function saveUser(id, u) {
+  if (id) {
+    const cur = q.user(id); const m = { ...cur, ...u };
+    db.prepare('UPDATE users SET email=?, name=?, role=?, entity_id=?, active=? WHERE id=?')
+      .run(m.email.toLowerCase(), m.name, m.role, m.role === 'admin' ? null : m.entity_id, m.active ? 1 : 0, id);
+    if (u.password) db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(hashPassword(u.password), id);
+    return q.user(id);
+  }
+  const r = db.prepare('INSERT INTO users (email, name, password_hash, role, entity_id, active) VALUES (?,?,?,?,?,1)')
+    .run(u.email.toLowerCase(), u.name, hashPassword(u.password), u.role, u.role === 'admin' ? null : u.entity_id);
+  return q.user(r.lastInsertRowid);
+}
+const deleteUser = (id) => db.prepare('DELETE FROM users WHERE id = ?').run(id);
+const touchLogin = (id) => db.prepare("UPDATE users SET last_login = datetime('now') WHERE id = ?").run(id);
+
+/* ---------- Planes y uso ---------- */
+function savePlan(id, p) {
+  const vals = [p.name, p.tagline || null, p.price_mxn ?? null, p.period || 'mes', p.doc_limit || 0, p.user_limit || 0,
+    p.features || null, p.payment_url || null, p.highlighted ? 1 : 0, p.active ? 1 : 0, p.sort || 0];
+  if (id) {
+    db.prepare(`UPDATE plans SET name=?, tagline=?, price_mxn=?, period=?, doc_limit=?, user_limit=?, features=?, payment_url=?,
+      highlighted=?, active=?, sort=? WHERE id=?`).run(...vals, id);
+    return q.plan(id);
+  }
+  const r = db.prepare(`INSERT INTO plans (name, tagline, price_mxn, period, doc_limit, user_limit, features, payment_url,
+    highlighted, active, sort) VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(...vals);
+  return q.plan(r.lastInsertRowid);
+}
+const deletePlan = (id) => {
+  db.prepare('UPDATE entities SET plan_id = NULL WHERE plan_id = ?').run(id);
+  db.prepare('DELETE FROM plans WHERE id = ?').run(id);
+};
+// Documentos emitidos por la empresa en el periodo actual de su plan (mes o año calendario)
+function usage(entity) {
+  const plan = entity.plan_id ? q.plan(entity.plan_id) : null;
+  const since = plan && plan.period === 'año' ? `${new Date().getFullYear()}-01-01` : new Date().toISOString().slice(0, 8) + '01';
+  const used = db.prepare("SELECT COUNT(*) AS n FROM certificates WHERE entity_id = ? AND date(created_at) >= date(?)").get(entity.id, since).n;
+  const limit = plan ? plan.doc_limit : 0;
+  const expired = !!(entity.plan_until && entity.plan_until < new Date().toISOString().slice(0, 10));
+  return { plan, used, limit, remaining: limit ? Math.max(0, limit - used) : Infinity, since, expired,
+    users: db.prepare('SELECT COUNT(*) AS n FROM users WHERE entity_id = ?').get(entity.id).n };
+}
+
+/* ---------- Solicitudes de contratación ---------- */
+function saveLead(l) {
+  const r = db.prepare('INSERT INTO leads (name, company, email, phone, plan_id, message) VALUES (?,?,?,?,?,?)')
+    .run(l.name, l.company || null, l.email.toLowerCase(), l.phone || null, l.plan_id || null, l.message || null);
+  return q.lead(r.lastInsertRowid);
+}
+const setLeadStatus = (id, status) => db.prepare('UPDATE leads SET status = ? WHERE id = ?').run(status, id);
+const deleteLead = (id) => db.prepare('DELETE FROM leads WHERE id = ?').run(id);
+
+/* ---------- Corrección y borrado de documentos ---------- */
+// Corregir datos vuelve a firmar el documento: el folio y el QR no cambian.
+function updateCertificate(id, f) {
+  const cur = q.cert(id); if (!cur) return null;
+  const entity = q.entity(cur.entity_id);
+  const m = { ...cur, ...f };
+  m.recipient_email = m.recipient_email.trim().toLowerCase();
+  m.hours = parseInt(m.hours, 10) > 0 ? parseInt(m.hours, 10) : 0;
+  m.signature = sign(m, entity);
+  db.prepare(`UPDATE certificates SET type=?, recipient_name=?, recipient_email=?, course=?, hours=?, description=?, issued_at=?,
+    signature=? WHERE id=?`).run(m.type, m.recipient_name.trim(), m.recipient_email, m.course.trim(), m.hours,
+    (m.description || '').trim() || null, m.issued_at, m.signature, id);
+  return q.cert(id);
+}
+function deleteCertificate(id) {
+  db.prepare('DELETE FROM email_log WHERE certificate_id = ?').run(id);
+  db.prepare('DELETE FROM certificates WHERE id = ?').run(id);
+}
+// Firmar de nuevo todos los documentos de una entidad cuando cambia su identificador (slug)
+function resignEntity(entityId) {
+  const e = q.entity(entityId);
+  for (const c of db.prepare('SELECT * FROM certificates WHERE entity_id = ?').all(entityId)) {
+    db.prepare('UPDATE certificates SET signature = ? WHERE id = ?').run(sign(c, e), c.id);
+  }
+}
+
+// Planes iniciales (sugeridos; se editan en el panel)
+function seedPlans() {
+  if (db.prepare('SELECT COUNT(*) AS n FROM plans').get().n > 0) return;
+  savePlan(null, { name: 'Inicial', tagline: 'Para instructores y equipos pequeños', price_mxn: 990, period: 'mes', doc_limit: 50, user_limit: 1, active: 1, sort: 1,
+    features: 'Hasta 50 documentos al mes\nValidación con QR y folio único\nPDF descargable y envío por correo\nPerfil público de la empresa\n1 usuario' });
+  savePlan(null, { name: 'Profesional', tagline: 'Para empresas de capacitación', price_mxn: 2490, period: 'mes', doc_limit: 300, user_limit: 3, highlighted: 1, active: 1, sort: 2,
+    features: 'Hasta 300 documentos al mes\nCarga masiva desde Excel o CSV\nHasta 2 firmas por documento\nCarrusel de clientes en el perfil\nCompartir en LinkedIn\n3 usuarios' });
+  savePlan(null, { name: 'Empresarial', tagline: 'Para universidades y corporativos', price_mxn: null, period: 'mes', doc_limit: 0, user_limit: 0, active: 1, sort: 3,
+    features: 'Documentos ilimitados\nUsuarios ilimitados\nAPI de verificación\nAcompañamiento en la puesta en marcha\nSoporte prioritario' });
+}
+seedPlans();
+
 // Datos iniciales: Sprinteam (MVP) + Dojo Evolve como segunda entidad de ejemplo.
 function seed() {
   if (db.prepare('SELECT COUNT(*) AS n FROM entities').get().n > 0) return;
@@ -300,4 +485,6 @@ function seed() {
 }
 seed();
 
-module.exports = { db, q, createEntity, updateEntity, saveClient, deleteClient, saveSigner, signersFor, issueCertificate, setStatus, logEmail, verifySignature, LOGO_DIR, DATA_DIR };
+module.exports = { SESSION_KEY, getSettings, saveSettings, hashPassword, checkPassword, saveUser, deleteUser, touchLogin, savePlan, deletePlan, usage,
+  saveLead, setLeadStatus, deleteLead, updateCertificate, deleteCertificate, resignEntity,
+  db, q, createEntity, updateEntity, saveClient, deleteClient, saveSigner, signersFor, issueCertificate, setStatus, logEmail, verifySignature, LOGO_DIR, DATA_DIR };

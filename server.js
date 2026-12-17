@@ -4,9 +4,11 @@ const multer = require('multer');
 const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
-const { q, createEntity, updateEntity, saveClient, deleteClient, saveSigner, issueCertificate, setStatus, logEmail, verifySignature, LOGO_DIR } = require('./src/db');
+const D = require('./src/db');
+const { q, createEntity, updateEntity, saveClient, deleteClient, saveSigner, issueCertificate, setStatus, logEmail, verifySignature, LOGO_DIR } = D;
+const A = require('./src/auth');
 const { renderPdf, qrPng } = require('./src/pdf');
-const { sendCertificate, smtpReady } = require('./src/mailer');
+const { sendCertificate, sendNotice, smtpReady } = require('./src/mailer');
 const { BASE_URL } = require('./src/util');
 const V = require('./src/views');
 const { parseList, TEMPLATE_CSV, MAX_ROWS } = require('./src/importer');
@@ -23,7 +25,52 @@ const withMsg = (url, ok, msg) => `${url}?ok=${ok ? 1 : 0}&msg=${encodeURICompon
 
 /* ---------- Público ---------- */
 
-app.get('/', (req, res) => res.send(V.home(q.entities(), req.query.error)));
+// Usuario de la sesión disponible en todas las vistas (para el menú)
+app.set('trust proxy', 1);
+app.use((req, res, next) => { req.user = A.currentUser(req); V.setViewer(req.user); next(); });
+
+app.get('/', (req, res) => res.send(V.landing({ entities: q.entities().filter((e) => e.active), stats: q.publicStats(), plans: q.activePlans() })));
+app.get('/planes', (req, res) => res.send(V.pricing(q.activePlans())));
+app.get('/privacidad', (req, res) => res.send(V.privacy(D.getSettings())));
+app.get('/aviso-de-privacidad', (req, res) => res.redirect(301, '/privacidad'));
+app.get('/terminos', (req, res) => res.send(V.terms(D.getSettings(), q.activePlans())));
+
+// Solicitud de contratación: guarda la solicitud y avisa por correo al contacto de la plataforma
+const leadHits = new Map();
+app.get('/contratar', (req, res) => res.send(V.contact(q.activePlans(), { plan_id: Number(req.query.plan) || '' })));
+app.post('/contratar', async (req, res) => {
+  const b = req.body;
+  const form = { name: String(b.name || '').trim().slice(0, 120), company: String(b.company || '').trim().slice(0, 120),
+    email: String(b.email || '').trim().toLowerCase().slice(0, 160), phone: String(b.phone || '').trim().slice(0, 40),
+    plan_id: q.plan(Number(b.plan_id)) ? Number(b.plan_id) : null, message: String(b.message || '').trim().slice(0, 2000) };
+  const plans = q.activePlans();
+  if (b.website_url) return res.send(V.contact(plans, {}, { ok: true, msg: 'Gracias, te contactaremos pronto.' })); // trampa para bots
+  const now = Date.now(); const hits = (leadHits.get(req.ip) || []).filter((t) => now - t < 3600e3);
+  if (hits.length >= 5) return res.status(429).send(V.contact(plans, form, { ok: false, msg: 'Demasiadas solicitudes. Intenta en una hora.' }));
+  if (!form.name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) return res.send(V.contact(plans, form, { ok: false, msg: 'Escribe tu nombre y un correo válido.' }));
+  if (!b.consent) return res.send(V.contact(plans, form, { ok: false, msg: 'Necesitamos tu consentimiento con el aviso de privacidad para contactarte.' }));
+  hits.push(now); leadHits.set(req.ip, hits);
+  const lead = D.saveLead(form);
+  const plan = form.plan_id ? q.plan(form.plan_id) : null;
+  const st = D.getSettings();
+  sendNotice({ to: st.contact_email, replyTo: form.email, subject: `Nueva solicitud CertiAval: ${form.company || form.name}${plan ? ` (${plan.name})` : ''}`,
+    text: `Nombre: ${form.name}\nEmpresa: ${form.company}\nCorreo: ${form.email}\nTeléfono: ${form.phone}\nPlan: ${plan ? plan.name : '—'}\n\n${form.message}\n\nVer en el panel: ${BASE_URL}/admin/solicitudes` })
+    .catch((e) => console.error('Aviso de solicitud', lead.id, e.message));
+  res.send(V.contact(plans, {}, { ok: true, msg: 'Recibimos tu solicitud. Te contactaremos pronto.' }));
+});
+
+// Inicio de sesión
+app.get('/entrar', (req, res) => (req.user ? res.redirect('/admin') : res.send(V.login({ next: req.query.next }))));
+app.post('/entrar', (req, res) => {
+  const next = /^\/admin(\/|$|\?)/.test(String(req.body.next || '')) ? req.body.next : '/admin';
+  if (A.tooManyAttempts(req.ip)) return res.status(429).send(V.login({ next, error: 'Demasiados intentos. Espera 15 minutos.' }));
+  const u = A.login(req.body.email, String(req.body.password || ''));
+  if (!u) { A.failedAttempt(req.ip); return res.status(401).send(V.login({ next, email: req.body.email, error: 'Correo o contraseña incorrectos.' })); }
+  A.setSession(res, u);
+  res.redirect(next);
+});
+app.post('/salir', (req, res) => { A.clearSession(res); res.redirect('/'); });
+
 app.get('/entidades', (req, res) => res.send(V.registry(q.entities())));
 app.get('/entidades/:slug', (req, res) => {
   const e = q.entityBySlug(String(req.params.slug).toLowerCase());
@@ -100,38 +147,63 @@ app.get('/api/verificar/:code', (req, res) => {
   });
 });
 
-/* ---------- Administración (HTTP Basic) ---------- */
+/* ---------- Panel (con inicio de sesión) ----------
+   admin  = control total de la plataforma.
+   entity = cuenta de una empresa: todo lo de su empresa (emitir, carga masiva, firmantes, perfil, clientes, equipo). */
 
-const ADMIN_USER = process.env.ADMIN_USER || 'admin';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'cambiar-esta-clave';
-const safeEq = (a, b) => {
-  const x = crypto.createHash('sha256').update(a).digest(), y = crypto.createHash('sha256').update(b).digest();
-  return crypto.timingSafeEqual(x, y);
-};
+// Protección CSRF básica: la cookie es SameSite=Lax y además se exige que los POST vengan del mismo sitio
 app.use('/admin', (req, res, next) => {
-  const [type, token] = (req.headers.authorization || '').split(' ');
-  if (type === 'Basic' && token) {
-    const [u, ...p] = Buffer.from(token, 'base64').toString().split(':');
-    if (safeEq(u, ADMIN_USER) && safeEq(p.join(':'), ADMIN_PASSWORD)) return next();
+  if (!req.user) return res.redirect(`/entrar?next=${encodeURIComponent(req.originalUrl)}`);
+  if (req.method === 'POST') {
+    const origin = req.headers.origin || req.headers.referer || '';
+    if (origin && new URL(origin).host !== req.headers.host) return res.status(403).send('Origen no permitido');
   }
-  res.set('WWW-Authenticate', 'Basic realm="Panel de emision"').status(401).send('Acceso restringido');
+  req.isAdmin = req.user.role === 'admin';
+  next();
 });
+const adminOnly = (req, res, next) => (req.isAdmin ? next() : res.status(403).send(V.forbidden()));
+// La empresa a la que el usuario puede tocar (o cualquiera, si es admin)
+const canEntity = (req, entityId) => req.isAdmin || Number(entityId) === Number(req.user.entity_id);
+const myEntities = (req) => (req.isAdmin ? q.activeEntities() : [q.entity(req.user.entity_id)].filter((e) => e && e.active));
+const mySigners = (req) => q.activeSigners().filter((s) => canEntity(req, s.entity_id));
+const loadOwnCert = (req, res, next) => {
+  const c = q.cert(Number(req.params.id));
+  if (!c || !canEntity(req, c.entity_id)) return res.redirect(withMsg('/admin', false, 'Documento no encontrado.'));
+  req.cert = c; next();
+};
 
 app.get('/admin', (req, res) => {
   const search = String(req.query.q || '').slice(0, 100);
-  res.send(V.adminDashboard(q.stats(), q.certs(search), search, flashFrom(req)));
+  const own = req.isAdmin ? null : q.entity(req.user.entity_id);
+  res.send(V.adminDashboard({
+    stats: q.stats(own ? own.id : null), certs: own ? q.certsFor(own.id, search) : q.certs(search), search, flash: flashFrom(req),
+    usage: own ? D.usage(own) : null, entity: own, newLeads: req.isAdmin ? q.newLeads() : 0,
+    usageAll: req.isAdmin ? q.entities().map((e) => ({ e, u: D.usage(e) })) : null,
+  }));
 });
 
-app.get('/admin/emitir', (req, res) => res.send(V.adminIssue(q.activeEntities(), flashFrom(req), [], q.activeSigners())));
+// Exportar documentos a CSV (Excel lo abre directamente)
+app.get('/admin/exportar.csv', (req, res) => {
+  const rows = req.isAdmin ? q.certs('') : q.certsFor(req.user.entity_id, '');
+  const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const csv = ['Folio,Tipo,Titular,Correo,Programa,Horas,Emisor,Fecha,Estado,Enlace']
+    .concat(rows.map((c) => [c.code, c.type, c.recipient_name, c.recipient_email, c.course, c.hours || '', c.entity_name, c.issued_at,
+      c.status === 'valid' ? 'Vigente' : 'Revocado', `${BASE_URL}/v/${c.code}`].map(cell).join(','))).join('\r\n');
+  res.type('text/csv; charset=utf-8').set('Content-Disposition', 'attachment; filename="documentos-certiaval.csv"').send('\ufeff' + csv);
+});
+
+const issueView = (req, flash, results = []) => V.adminIssue(myEntities(req), flash, results, mySigners(req));
+app.get('/admin/emitir', (req, res) => res.send(issueView(req, flashFrom(req))));
 
 app.post('/admin/emitir', async (req, res) => {
   const b = req.body;
   const entity = q.entity(Number(b.entity_id));
   const hoursRaw = String(b.hours || '').trim();
   const hours = hoursRaw ? parseInt(hoursRaw, 10) : 0; // vacío = el programa no indica horas
-  if (!entity || !entity.active) return res.send(V.adminIssue(q.activeEntities(), { ok: false, msg: 'Entidad no válida.' }, [], q.activeSigners()));
-  if (!b.course) return res.send(V.adminIssue(q.activeEntities(), { ok: false, msg: 'El programa es obligatorio.' }, [], q.activeSigners()));
-  if (hoursRaw && !(hours >= 1 && hours <= 5000)) return res.send(V.adminIssue(q.activeEntities(), { ok: false, msg: 'Las horas deben ser un número entre 1 y 5000, o déjalas vacías.' }, [], q.activeSigners()));
+  const fail = (msg) => res.send(issueView(req, { ok: false, msg }));
+  if (!entity || !entity.active || !canEntity(req, entity.id)) return fail('Entidad no válida.');
+  if (!b.course) return fail('El programa es obligatorio.');
+  if (hoursRaw && !(hours >= 1 && hours <= 5000)) return fail('Las horas deben ser un número entre 1 y 5000, o déjalas vacías.');
   const lines = String(b.recipients || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const people = [], bad = [];
   const seen = new Set();
@@ -143,18 +215,23 @@ app.post('/admin/emitir', async (req, res) => {
     seen.add(email); people.push({ name: m[1].trim(), email });
   }
   if (bad.length || !people.length) {
-    return res.send(V.adminIssue(q.activeEntities(), { ok: false,
-      msg: bad.length ? `Revisa ${bad.length} línea(s) (formato "Nombre, correo"): ${bad.slice(0, 10).join(' | ')}${bad.length > 10 ? ' …' : ''}` : 'Agrega al menos un titular.' }, [], q.activeSigners()));
+    return fail(bad.length ? `Revisa ${bad.length} línea(s) (formato "Nombre, correo"): ${bad.slice(0, 10).join(' | ')}${bad.length > 10 ? ' …' : ''}` : 'Agrega al menos un titular.');
   }
-  if (people.length > MAX_ROWS) {
-    return res.send(V.adminIssue(q.activeEntities(), { ok: false, msg: `Máximo ${MAX_ROWS} titulares por emisión.` }, [], q.activeSigners()));
+  if (people.length > MAX_ROWS) return fail(`Máximo ${MAX_ROWS} titulares por emisión.`);
+  // Límites del plan (solo para cuentas de empresa; el administrador puede emitir siempre)
+  if (!req.isAdmin) {
+    const u = D.usage(entity);
+    if (u.expired) return fail('Tu plan venció. Renueva para seguir emitiendo; tus documentos ya emitidos siguen siendo válidos.');
+    if (u.limit && people.length > u.remaining) {
+      return fail(`Tu plan ${u.plan.name} permite ${u.limit} documentos por ${u.plan.period}. Te quedan ${u.remaining} y estás emitiendo ${people.length}.`);
+    }
   }
   const results = people.map((p) => issueCertificate({ entity_id: entity.id, type: b.type, recipient_name: p.name,
     recipient_email: p.email, course: b.course, hours, description: b.description, issued_at: b.issued_at, signer_ids: b.signer_ids }));
   // Los correos salen en segundo plano para que una lista grande no deje la página esperando
   if (b.send) queueEmails(results.map((c) => c.id));
-  const msg = `Se emitieron ${results.length} documento(s).` + (b.send ? ` Los correos se están enviando en segundo plano; el avance se ve en el panel.` : '');
-  res.send(V.adminIssue(q.activeEntities(), { ok: true, msg }, results.map((c) => ({ ...c, mail: b.send ? 'correo en cola' : '' })), q.activeSigners()));
+  const msg = `Se emitieron ${results.length} documento(s).` + (b.send ? ' Los correos se están enviando en segundo plano; el avance se ve en el panel.' : '');
+  res.send(issueView(req, { ok: true, msg }, results.map((c) => ({ ...c, mail: b.send ? 'correo en cola' : '' }))));
 });
 
 // Cola de envío: un correo a la vez, con una pausa corta para no saturar el SMTP
@@ -190,17 +267,17 @@ app.get('/admin/plantilla.csv', (req, res) => {
 });
 app.get('/admin/plantilla.xlsx', (req, res) => res.download(path.join(__dirname, 'assets', 'plantilla-titulares.xlsx')));
 
-app.post('/admin/certificados/:id/revocar', (req, res) => {
-  setStatus(Number(req.params.id), 'revoked', req.body.reason);
+app.post('/admin/certificados/:id/revocar', loadOwnCert, (req, res) => {
+  setStatus(req.cert.id, 'revoked', req.body.reason);
   res.redirect(withMsg('/admin', true, 'Documento revocado.'));
 });
-app.post('/admin/certificados/:id/reactivar', (req, res) => {
-  setStatus(Number(req.params.id), 'valid');
+app.post('/admin/certificados/:id/reactivar', loadOwnCert, (req, res) => {
+  setStatus(req.cert.id, 'valid');
   res.redirect(withMsg('/admin', true, 'Documento reactivado.'));
 });
-app.post('/admin/certificados/:id/enviar', async (req, res) => {
-  const cert = q.cert(Number(req.params.id));
-  if (!cert || cert.status !== 'valid') return res.redirect(withMsg('/admin', false, 'No se puede enviar.'));
+app.post('/admin/certificados/:id/enviar', loadOwnCert, async (req, res) => {
+  const cert = req.cert;
+  if (cert.status !== 'valid') return res.redirect(withMsg('/admin', false, 'No se puede enviar.'));
   try {
     const r = await sendCertificate(cert, q.entity(cert.entity_id), cert.recipient_email);
     res.redirect(withMsg('/admin', true, r.mode === 'demo' ? `Modo demo: correo guardado en data/outbox (${cert.recipient_email}).` : `Enviado a ${cert.recipient_email}.`));
@@ -208,6 +285,26 @@ app.post('/admin/certificados/:id/enviar', async (req, res) => {
     console.error(e);
     res.redirect(withMsg('/admin', false, 'Falló el envío del correo.'));
   }
+});
+// Corregir un documento (nombre mal escrito, correo, horas…). El folio y el QR se conservan.
+app.get('/admin/certificados/:id', loadOwnCert, (req, res) => res.send(V.adminCertEdit(req.cert, q.entity(req.cert.entity_id), flashFrom(req), req.isAdmin)));
+app.post('/admin/certificados/:id', loadOwnCert, (req, res) => {
+  const b = req.body;
+  const back = `/admin/certificados/${req.cert.id}`;
+  const hoursRaw = String(b.hours || '').trim();
+  const hours = hoursRaw ? parseInt(hoursRaw, 10) : 0;
+  if (!String(b.recipient_name || '').trim() || !String(b.course || '').trim()) return res.redirect(withMsg(back, false, 'Nombre y programa son obligatorios.'));
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(b.recipient_email || '').trim())) return res.redirect(withMsg(back, false, 'Correo no válido.'));
+  if (hoursRaw && !(hours >= 1 && hours <= 5000)) return res.redirect(withMsg(back, false, 'Horas entre 1 y 5000, o vacío.'));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.issued_at || ''))) return res.redirect(withMsg(back, false, 'Fecha no válida.'));
+  D.updateCertificate(req.cert.id, { type: ['Diploma', 'Certificado', 'Constancia'].includes(b.type) ? b.type : req.cert.type,
+    recipient_name: String(b.recipient_name).slice(0, 160), recipient_email: String(b.recipient_email), course: String(b.course).slice(0, 200),
+    hours, description: String(b.description || '').slice(0, 160), issued_at: b.issued_at });
+  res.redirect(withMsg(back, true, 'Documento corregido. El folio y el QR no cambian.'));
+});
+app.post('/admin/certificados/:id/borrar', adminOnly, loadOwnCert, (req, res) => {
+  D.deleteCertificate(req.cert.id);
+  res.redirect(withMsg('/admin', true, `Documento ${req.cert.code} eliminado. Su QR ya no se encontrará.`));
 });
 
 const upload = multer({
@@ -230,24 +327,32 @@ function linkedinId(v) {
   return m ? m[1] : null;
 }
 
-function entityFields(b, files = {}) {
+// Campos de la empresa. Los de plan y estado solo los cambia el administrador.
+function entityFields(b, files = {}, isAdmin = false) {
   const e = {
     name: b.name?.trim(), prefix: b.prefix?.trim().toUpperCase(), legal_name: b.legal_name || null, website: b.website || null,
     contact_email: (b.contact_email || '').toLowerCase() || null, color: b.color,
-    city: b.city || null, linkedin_org_id: linkedinId(b.linkedin_org_id), active: b.active ? 1 : 0,
+    city: b.city || null, linkedin_org_id: linkedinId(b.linkedin_org_id),
     tagline: String(b.tagline || '').trim().slice(0, 80) || null, about: String(b.about || '').trim().slice(0, 1200) || null,
     linkedin_url: String(b.linkedin_url || '').trim() || null,
     accent_color: /^#[0-9a-f]{6}$/i.test(b.accent_color || '') ? b.accent_color : null,
   };
+  if (isAdmin) {
+    e.active = b.active ? 1 : 0;
+    e.plan_id = q.plan(Number(b.plan_id)) ? Number(b.plan_id) : null;
+    e.plan_until = /^\d{4}-\d{2}-\d{2}$/.test(b.plan_until || '') ? b.plan_until : null;
+  }
   if (files.logo) e.logo_file = files.logo[0].filename;
   return e;
 }
 
 app.get('/admin/entidades', (req, res) => {
-  const entities = q.entities();
+  const entities = req.isAdmin ? q.entities() : q.entities().filter((e) => e.id === req.user.entity_id);
   const signersByEntity = Object.fromEntries(entities.map((e) => [e.id, q.signers(e.id)]));
   const clientsByEntity = Object.fromEntries(entities.map((e) => [e.id, q.clients(e.id)]));
-  res.send(V.adminEntities(entities, flashFrom(req), signersByEntity, clientsByEntity));
+  const usageByEntity = Object.fromEntries(entities.map((e) => [e.id, D.usage(e)]));
+  res.send(V.adminEntities(entities, flashFrom(req), signersByEntity, clientsByEntity,
+    { isAdmin: req.isAdmin, plans: q.plans(), usageByEntity }));
 });
 
 // Empresas con las que trabaja la entidad (carrusel del perfil público)
@@ -262,13 +367,13 @@ const clientUpload = multer({
 app.post('/admin/entidades/:id/clientes', clientUpload.single('logo'), (req, res) => {
   const entity = q.entity(Number(req.params.id));
   const name = String(req.body.name || '').trim().slice(0, 80);
-  if (!entity || !name) return res.redirect(withMsg('/admin/entidades', false, 'La empresa necesita nombre.'));
+  if (!entity || !canEntity(req, entity.id) || !name) return res.redirect(withMsg('/admin/entidades', false, 'La empresa necesita nombre.'));
   saveClient(entity.id, { name, website: String(req.body.website || '').trim() || null, logo_file: req.file ? req.file.filename : null });
   res.redirect(withMsg('/admin/entidades', true, `${name} agregada al perfil de ${entity.name}.`));
 });
 app.post('/admin/clientes/:id/borrar', (req, res) => {
   const c = q.client(Number(req.params.id));
-  if (c) deleteClient(c.id);
+  if (c && canEntity(req, c.entity_id)) deleteClient(c.id);
   res.redirect(withMsg('/admin/entidades', true, c ? `${c.name} se quitó del perfil.` : 'No encontrada.'));
 });
 
@@ -285,27 +390,130 @@ function signerFields(b, files = {}) {
 app.post('/admin/entidades/:id/firmantes', uploadFiles, (req, res) => {
   const entity = q.entity(Number(req.params.id));
   const s = signerFields(req.body, req.files);
-  if (!entity || !s.signer_name) return res.redirect(withMsg('/admin/entidades', false, 'El firmante necesita nombre.'));
+  if (!entity || !canEntity(req, entity.id) || !s.signer_name) return res.redirect(withMsg('/admin/entidades', false, 'El firmante necesita nombre.'));
   saveSigner(null, entity.id, s);
   res.redirect(withMsg('/admin/entidades', true, `Firmante ${s.signer_name} agregado a ${entity.name}.`));
 });
 app.post('/admin/firmantes/:id', uploadFiles, (req, res) => {
   const cur = q.signer(Number(req.params.id));
   const s = signerFields(req.body, req.files);
-  if (!cur || !s.signer_name) return res.redirect(withMsg('/admin/entidades', false, 'El firmante necesita nombre.'));
+  if (!cur || !canEntity(req, cur.entity_id) || !s.signer_name) return res.redirect(withMsg('/admin/entidades', false, 'El firmante necesita nombre.'));
   saveSigner(cur.id, cur.entity_id, s);
   res.redirect(withMsg('/admin/entidades', true, `Firmante ${s.signer_name} actualizado.`));
 });
-app.post('/admin/entidades', uploadFiles, (req, res) => {
+app.post('/admin/entidades', adminOnly, uploadFiles, (req, res) => {
   const slug = String(req.body.slug || '').trim().toLowerCase();
   if (!/^[a-z0-9-]+$/.test(slug) || q.entityBySlug(slug)) return res.redirect(withMsg('/admin/entidades', false, 'Identificador inválido o repetido.'));
-  createEntity({ slug, ...entityFields(req.body, req.files) });
-  res.redirect(withMsg('/admin/entidades', true, 'Entidad registrada.'));
+  const e = createEntity({ slug, ...entityFields(req.body, req.files, true) });
+  updateEntity(e.id, entityFields(req.body, req.files, true));
+  res.redirect(withMsg('/admin/entidades', true, `Entidad registrada. Crea su cuenta de acceso en Usuarios.`));
 });
 app.post('/admin/entidades/:id', uploadFiles, (req, res) => {
-  if (!q.entity(Number(req.params.id))) return res.redirect('/admin/entidades');
-  updateEntity(Number(req.params.id), entityFields(req.body, req.files));
+  const id = Number(req.params.id);
+  if (!q.entity(id) || !canEntity(req, id)) return res.redirect('/admin/entidades');
+  updateEntity(id, entityFields(req.body, req.files, req.isAdmin));
   res.redirect(withMsg('/admin/entidades', true, 'Cambios guardados.'));
+});
+
+/* ---------- Usuarios ---------- */
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+app.get('/admin/usuarios', (req, res) => {
+  const users = req.isAdmin ? q.users() : q.usersOf(req.user.entity_id);
+  const own = req.isAdmin ? null : q.entity(req.user.entity_id);
+  res.send(V.adminUsers({ users, entities: q.entities(), isAdmin: req.isAdmin, me: req.user, flash: flashFrom(req), usage: own ? D.usage(own) : null }));
+});
+app.post('/admin/usuarios', (req, res) => {
+  const b = req.body;
+  const role = req.isAdmin && b.role === 'admin' ? 'admin' : 'entity';
+  const entityId = req.isAdmin ? Number(b.entity_id) : req.user.entity_id;
+  const email = String(b.email || '').trim().toLowerCase();
+  const name = String(b.name || '').trim().slice(0, 120);
+  const back = '/admin/usuarios';
+  if (!name || !EMAIL_RE.test(email)) return res.redirect(withMsg(back, false, 'Escribe nombre y correo válidos.'));
+  if (q.userByEmail(email)) return res.redirect(withMsg(back, false, 'Ya existe un usuario con ese correo.'));
+  if (role === 'entity' && !q.entity(entityId)) return res.redirect(withMsg(back, false, 'Elige la empresa del usuario.'));
+  if (!req.isAdmin) {
+    const u = D.usage(q.entity(entityId));
+    if (u.plan && u.plan.user_limit && u.users >= u.plan.user_limit) return res.redirect(withMsg(back, false, `Tu plan permite ${u.plan.user_limit} usuario(s).`));
+  }
+  const password = String(b.password || '').length >= 10 ? String(b.password) : crypto.randomBytes(9).toString('base64url');
+  D.saveUser(null, { email, name, role, entity_id: entityId, password });
+  res.send(V.adminUserCreated({ email, name, password, generated: password !== b.password }));
+});
+app.post('/admin/usuarios/:id', (req, res) => {
+  const u = q.user(Number(req.params.id));
+  const back = '/admin/usuarios';
+  if (!u || (!req.isAdmin && u.entity_id !== req.user.entity_id)) return res.redirect(withMsg(back, false, 'Usuario no encontrado.'));
+  if (req.body.action === 'reset') {
+    const password = crypto.randomBytes(9).toString('base64url');
+    D.saveUser(u.id, { password });
+    return res.send(V.adminUserCreated({ email: u.email, name: u.name, password, generated: true, reset: true }));
+  }
+  if (req.body.action === 'delete') {
+    if (u.id === req.user.id) return res.redirect(withMsg(back, false, 'No puedes eliminar tu propia cuenta.'));
+    D.deleteUser(u.id);
+    return res.redirect(withMsg(back, true, `${u.name} eliminado.`));
+  }
+  if (u.id === req.user.id && !req.body.active) return res.redirect(withMsg(back, false, 'No puedes desactivar tu propia cuenta.'));
+  D.saveUser(u.id, { name: String(req.body.name || u.name).trim().slice(0, 120), active: req.body.active ? 1 : 0,
+    ...(req.isAdmin ? { role: req.body.role === 'admin' ? 'admin' : 'entity', entity_id: Number(req.body.entity_id) || u.entity_id } : {}) });
+  res.redirect(withMsg(back, true, 'Usuario actualizado.'));
+});
+
+// Mi cuenta: cambiar contraseña
+app.get('/admin/cuenta', (req, res) => res.send(V.adminAccount(req.user, flashFrom(req))));
+app.post('/admin/cuenta', (req, res) => {
+  if (!req.user.id) return res.redirect(withMsg('/admin/cuenta', false, 'La cuenta maestra se cambia con la variable ADMIN_PASSWORD en el hosting.'));
+  const u = q.user(req.user.id);
+  const { current, password, confirm } = req.body;
+  if (!D.checkPassword(String(current || ''), u.password_hash)) return res.redirect(withMsg('/admin/cuenta', false, 'La contraseña actual no coincide.'));
+  if (String(password || '').length < 10) return res.redirect(withMsg('/admin/cuenta', false, 'La nueva contraseña debe tener al menos 10 caracteres.'));
+  if (password !== confirm) return res.redirect(withMsg('/admin/cuenta', false, 'Las contraseñas no coinciden.'));
+  D.saveUser(u.id, { password });
+  res.redirect(withMsg('/admin/cuenta', true, 'Contraseña actualizada.'));
+});
+
+/* ---------- Planes, solicitudes y ajustes (solo administrador) ---------- */
+function planFields(b) {
+  const price = String(b.price_mxn || '').replace(/[^\d]/g, '');
+  return {
+    name: String(b.name || '').trim().slice(0, 60), tagline: String(b.tagline || '').trim().slice(0, 120),
+    price_mxn: price ? Number(price) : null, period: b.period === 'año' ? 'año' : 'mes',
+    doc_limit: Math.max(0, parseInt(b.doc_limit, 10) || 0), user_limit: Math.max(0, parseInt(b.user_limit, 10) || 0),
+    features: String(b.features || '').trim().slice(0, 2000), payment_url: /^https:\/\//.test(String(b.payment_url || '').trim()) ? String(b.payment_url).trim() : null,
+    highlighted: b.highlighted ? 1 : 0, active: b.active ? 1 : 0, sort: parseInt(b.sort, 10) || 0,
+  };
+}
+app.get('/admin/planes', adminOnly, (req, res) => res.send(V.adminPlans(q.plans(), q.entities(), flashFrom(req))));
+app.post('/admin/planes', adminOnly, (req, res) => {
+  const p = planFields(req.body);
+  if (!p.name) return res.redirect(withMsg('/admin/planes', false, 'El plan necesita nombre.'));
+  D.savePlan(null, p);
+  res.redirect(withMsg('/admin/planes', true, `Plan ${p.name} creado.`));
+});
+app.post('/admin/planes/:id', adminOnly, (req, res) => {
+  const plan = q.plan(Number(req.params.id));
+  if (!plan) return res.redirect('/admin/planes');
+  if (req.body.action === 'delete') { D.deletePlan(plan.id); return res.redirect(withMsg('/admin/planes', true, `Plan ${plan.name} eliminado.`)); }
+  const p = planFields(req.body);
+  if (!p.name) return res.redirect(withMsg('/admin/planes', false, 'El plan necesita nombre.'));
+  D.savePlan(plan.id, p);
+  res.redirect(withMsg('/admin/planes', true, `Plan ${p.name} guardado.`));
+});
+
+app.get('/admin/solicitudes', adminOnly, (req, res) => res.send(V.adminLeads(q.leads(), flashFrom(req))));
+app.post('/admin/solicitudes/:id', adminOnly, (req, res) => {
+  const l = q.lead(Number(req.params.id));
+  if (!l) return res.redirect('/admin/solicitudes');
+  if (req.body.action === 'delete') D.deleteLead(l.id);
+  else if (['nuevo', 'contactado', 'cliente', 'descartado'].includes(req.body.status)) D.setLeadStatus(l.id, req.body.status);
+  res.redirect(withMsg('/admin/solicitudes', true, 'Solicitud actualizada.'));
+});
+
+app.get('/admin/ajustes', adminOnly, (req, res) => res.send(V.adminSettings(D.getSettings(), flashFrom(req), { smtpReady })));
+app.post('/admin/ajustes', adminOnly, (req, res) => {
+  D.saveSettings(Object.fromEntries(Object.entries(req.body).map(([k, v]) => [k, String(v).slice(0, 500)])));
+  res.redirect(withMsg('/admin/ajustes', true, 'Ajustes guardados. Los textos legales ya muestran los nuevos datos.'));
 });
 
 app.use((err, req, res, next) => {
