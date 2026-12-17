@@ -8,7 +8,8 @@ const D = require('./src/db');
 const { isTemplate } = require('./src/templates');
 const { q, createEntity, updateEntity, saveClient, deleteClient, saveSigner, issueCertificate, setStatus, logEmail, verifySignature, LOGO_DIR } = D;
 const A = require('./src/auth');
-const { renderPdf, qrPng } = require('./src/pdf');
+const { renderPdf, renderPdfMany, qrPng } = require('./src/pdf');
+const { ZipWriter } = require('./src/zip');
 const { sendCertificate, sendNotice, smtpReady } = require('./src/mailer');
 const { BASE_URL, SIGNATURE_FONTS, SIGNATURE_COLORS } = require('./src/util');
 const V = require('./src/views');
@@ -200,6 +201,82 @@ app.get('/admin/exportar.csv', (req, res) => {
     .concat(rows.map((c) => [c.code, c.type, c.recipient_name, c.recipient_email, c.course, c.hours || '', c.entity_name, c.issued_at,
       c.status === 'valid' ? 'Vigente' : 'Revocado', `${BASE_URL}/v/${c.code}`].map(cell).join(','))).join('\r\n');
   res.type('text/csv; charset=utf-8').set('Content-Disposition', 'attachment; filename="documentos-certiaval.csv"').send('\ufeff' + csv);
+});
+
+// Descarga masiva: ZIP con un PDF por persona, o un solo PDF con todos para imprimir.
+// Se puede pedir por selección (ids) o por todos los resultados de una búsqueda. Solo documentos vigentes.
+const MAX_DOWNLOAD = 500;
+let activeDownloads = 0;
+const fileSafe = (s, max = 80) => String(s || '').normalize('NFC').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) || 'documento';
+function downloadSet(req) {
+  const b = req.body;
+  let ids;
+  if (b.scope === 'busqueda') {
+    const search = String(b.q || '').slice(0, 100);
+    ids = (req.isAdmin ? q.certs(search) : q.certsFor(req.user.entity_id, search)).map((c) => c.id);
+  } else {
+    ids = [].concat(b.ids || []).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  }
+  const entities = new Map();
+  const items = [];
+  let skipped = 0;
+  for (const id of [...new Set(ids)].sort((a, b) => a - b)) {
+    const cert = q.cert(id);
+    if (!cert || !canEntity(req, cert.entity_id)) continue;
+    if (!entities.has(cert.entity_id)) entities.set(cert.entity_id, q.entity(cert.entity_id));
+    const entity = entities.get(cert.entity_id);
+    if (cert.status !== 'valid' || !entity || !entity.active || !verifySignature(cert, entity)) { skipped++; continue; }
+    items.push({ cert, entity });
+  }
+  return { items, skipped, entities };
+}
+app.post('/admin/descargar', async (req, res) => {
+  const back = String(req.body.back || '').startsWith('/admin') ? String(req.body.back) : '/admin';
+  const { items, skipped, entities } = downloadSet(req);
+  if (!items.length) {
+    return res.redirect(withMsg(back, false, skipped ? 'Los documentos elegidos están revocados o no son válidos; no hay nada que descargar.' : 'Elige al menos un documento para descargar.'));
+  }
+  if (items.length > MAX_DOWNLOAD) {
+    return res.redirect(withMsg(back, false, `Puedes descargar hasta ${MAX_DOWNLOAD} documentos a la vez y elegiste ${items.length}. Usa la búsqueda para dividirlos (por ejemplo, por programa).`));
+  }
+  if (activeDownloads >= 2) return res.redirect(withMsg(back, false, 'Hay otra descarga grande en curso. Intenta de nuevo en un minuto.'));
+  activeDownloads++;
+  const courses = new Set(items.map((i) => i.cert.course));
+  const base = fileSafe(courses.size === 1 ? [...courses][0] : `documentos-${new Date().toISOString().slice(0, 10)}`, 60);
+  const asPdf = req.body.formato === 'pdf';
+  const filename = `${base}.${asPdf ? 'pdf' : 'zip'}`;
+  res.set({
+    'Content-Type': asPdf ? 'application/pdf' : 'application/zip',
+    'Content-Disposition': `attachment; filename="${filename.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e]/g, '_').replace(/"/g, '')}"`,
+    'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no',
+  });
+  // La página detecta esta cookie para saber que la descarga ya empezó
+  const token = String(req.body.token || '');
+  if (/^[a-z0-9]{6,40}$/i.test(token)) res.append('Set-Cookie', `dl_token=${token}; Path=/; Max-Age=120; SameSite=Lax`);
+  try {
+    if (asPdf) {
+      await renderPdfMany(items, res, base);
+    } else {
+      const zip = new ZipWriter(res);
+      const folders = entities.size > 1; // varias empresas: una carpeta por empresa
+      for (const { cert, entity } of items) {
+        if (res.destroyed) break;
+        const pdf = await renderPdf(cert, entity);
+        await zip.add(`${folders ? fileSafe(entity.name, 40) + '/' : ''}${fileSafe(cert.recipient_name)} - ${cert.code}.pdf`, pdf);
+      }
+      const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const index = ['Folio,Tipo,Titular,Correo,Programa,Horas,Emisor,Fecha,Enlace de verificación,Archivo']
+        .concat(items.map(({ cert: c, entity: e }) => [c.code, c.type, c.recipient_name, c.recipient_email, c.course, c.hours || '', e.name, c.issued_at,
+          `${BASE_URL}/v/${c.code}`, `${fileSafe(c.recipient_name)} - ${c.code}.pdf`].map(cell).join(','))).join('\r\n');
+      await zip.add('indice.csv', Buffer.from('\ufeff' + index, 'utf8'));
+      await zip.finish();
+    }
+  } catch (e) {
+    console.error('Descarga masiva fallida', e);
+    res.destroy(e);
+  } finally {
+    activeDownloads--;
+  }
 });
 
 const issueView = (req, flash, results = []) => V.adminIssue(myEntities(req), flash, results, mySigners(req));

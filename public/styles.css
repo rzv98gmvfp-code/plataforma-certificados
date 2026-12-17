@@ -529,3 +529,30 @@ details > summary:has(.pill) { flex-wrap:wrap; }
   table.compare thead th { font-size:11px; }
   table.compare .btn.small { padding:6px 5px; font-size:11px; }
 }
+
+/* ===== Descarga masiva ===== */
+.bulkbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 16px; margin:14px 0 10px; padding:12px 14px; background:#fff; border:1px solid var(--line); border-radius:14px; transition:border-color .15s ease, background .15s ease; }
+.bulkbar.has-sel { border-color:var(--indigo, #4f46e5); background:#f5f3ff; }
+.bulkbar.inline { margin:6px 0 14px; background:#f8fafc; }
+.bulk-info { display:flex; align-items:center; gap:12px; min-width:0; flex:1 1 260px; }
+.bulk-info > div { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.bulk-ico { flex:none; display:grid; place-items:center; width:36px; height:36px; border-radius:10px; background:#ecfdf5; color:var(--teal, #0d9488); font-weight:700; }
+.bulk-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.bulk-status { flex-basis:100%; margin:0; padding:8px 10px; border-radius:8px; background:#f1f5f9; color:var(--ink); }
+.bulk-status.busy::before { content:""; display:inline-block; width:12px; height:12px; margin-right:8px; vertical-align:-2px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:spin .8s linear infinite; }
+.bulk-status.ok { background:#ecfdf5; color:#065f46; }
+@keyframes spin { to { transform:rotate(360deg); } }
+table.docs th.ck, table.docs td.ck { width:34px; padding-right:0; text-align:center; }
+table.docs input[type=checkbox] { width:18px; height:18px; accent-color:var(--indigo, #4f46e5); cursor:pointer; }
+table.docs tr.sel td { background:#f5f3ff; }
+@media (max-width:700px){
+  .bulk-actions { width:100%; }
+  .bulk-actions .btn { flex:1 1 auto; text-align:center; }
+}
+@media (prefers-reduced-motion: reduce){ .bulk-status.busy::before { animation:none; } }
+@media (max-width:700px){
+  .row > form.search { flex:1 1 100%; display:flex; gap:8px; }
+  .row > form.search input { flex:1; min-width:0; width:auto; }
+  .row > form.search + .btn { flex:1 1 100%; text-align:center; }
+}
+@media (max-width:700px){ .row > form.search { max-width:100%; min-width:0; box-sizing:border-box; } .row > form.search .btn { flex:none; } .row > form.search input { flex:1 1 0; } }

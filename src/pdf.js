@@ -13,16 +13,37 @@ async function qrPng(code, color = '#111111') {
 const TITLE_FONTS = { sans: 'Helvetica-Bold', serif: 'Times-Bold', display: 'cinzel' };
 const NAME_FONTS = { serif: 'Times-BoldItalic', sans: 'Helvetica-Bold', playfair: 'playfair', script: 'firma-great-vibes.woff' };
 
-async function renderPdf(cert, entity) {
-  const qr = await qrPng(cert.code);
-  const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 0,
-    info: { Title: `${cert.type} - ${cert.recipient_name}`, Author: entity.name, Subject: cert.course, Keywords: cert.code } });
-  const chunks = [];
-  doc.on('data', (c) => chunks.push(c));
-  const done = new Promise((res) => doc.on('end', () => res(Buffer.concat(chunks))));
+function newDoc(info) {
+  const doc = new PDFDocument({ autoFirstPage: false, margin: 0, info });
   doc.registerFont('cinzel', path.join(FONTS_DIR, 'cinzel-bold.woff'));
   doc.registerFont('playfair', path.join(FONTS_DIR, 'playfair-bold-italic.woff'));
   doc.registerFont('firma-great-vibes.woff', path.join(FONTS_DIR, 'great-vibes.woff'));
+  return doc;
+}
+
+// Un documento en PDF, como Buffer
+async function renderPdf(cert, entity) {
+  const doc = newDoc({ Title: `${cert.type} - ${cert.recipient_name}`, Author: entity.name, Subject: cert.course, Keywords: cert.code });
+  const chunks = [];
+  doc.on('data', (c) => chunks.push(c));
+  const done = new Promise((res) => doc.on('end', () => res(Buffer.concat(chunks))));
+  await drawCert(doc, cert, entity);
+  doc.end();
+  return done;
+}
+
+// Varios documentos en un solo PDF (una página cada uno), escrito en el stream `out` conforme se genera
+async function renderPdfMany(items, out, title = 'Documentos') {
+  const doc = newDoc({ Title: title, Author: 'CertiAval' });
+  doc.pipe(out);
+  for (const { cert, entity } of items) await drawCert(doc, cert, entity);
+  doc.end();
+  await new Promise((res) => out.on('finish', res).on('close', res));
+}
+
+async function drawCert(doc, cert, entity) {
+  const qr = await qrPng(cert.code);
+  doc.addPage({ size: 'A4', layout: 'landscape', margin: 0 });
 
   const W = doc.page.width, H = doc.page.height;
   const T = resolveTemplate(cert.template || entity.default_template, entity);
@@ -130,8 +151,6 @@ async function renderPdf(cert, entity) {
   doc.font('Helvetica').fontSize(7).fillColor('#9aa0ab')
     .text(`Verifica la autenticidad en ${certUrl(cert.code)}`, x1, H - 64, { width: bw, align: left ? 'left' : 'center' });
 
-  doc.end();
-  return done;
 }
 
-module.exports = { renderPdf, qrPng };
+module.exports = { renderPdf, renderPdfMany, qrPng };

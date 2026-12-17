@@ -98,3 +98,17 @@ npm run build:client
 - Se elige en **Emitir** con vista previa en vivo; la plantilla se guarda por documento y la empresa recuerda la última usada. En **Corregir** se puede cambiar el diseño sin afectar el folio ni la validez (la plantilla no forma parte de la firma digital).
 - **Firmas**: 18 estilos de letra manuscrita, 4 colores de tinta, rúbrica opcional, firma dibujada a mano en el panel (se guarda como PNG transparente) o imagen subida.
 - Fuentes con licencia libre (OFL / Apache) en `public/fonts`; las licencias están en `public/fonts/licencias`.
+
+## Descarga masiva
+
+En **Documentos** cada fila vigente tiene una casilla. La barra «Descarga masiva» descarga:
+
+- **Sin casillas marcadas:** todos los documentos vigentes de la lista o de la búsqueda actual (por ejemplo, busca el nombre de un programa para bajar todo ese grupo).
+- **Con casillas marcadas:** solo los elegidos.
+
+Formatos:
+
+- **ZIP:** un PDF por persona (`Nombre - FOLIO.pdf`) más `indice.csv` con folio, titular, correo, programa y enlace de verificación. Si incluye varias empresas, cada una va en su carpeta.
+- **Un solo PDF:** una página por documento, listo para imprimir.
+
+Al terminar una emisión aparece el mismo botón para bajar el lote recién emitido. Solo se incluyen documentos vigentes con firma digital correcta; cada cuenta de empresa solo puede bajar los suyos. Límite: 500 documentos por descarga (`POST /admin/descargar`).

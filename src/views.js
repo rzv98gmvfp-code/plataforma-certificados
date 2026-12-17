@@ -193,6 +193,37 @@ function notFound(code, { kind = 'folio' } = {}) {
 
 /* ---------- Administración ---------- */
 
+// Barra de descarga masiva: sin selección descarga todos los vigentes de la lista; con selección, solo esos
+function bulkBar(certs, search) {
+  const valid = certs.filter((c) => c.status === 'valid').length;
+  if (!valid) return '';
+  const back = `/admin${search ? `?q=${encodeURIComponent(search)}` : ''}`;
+  return `<form id="dl" method="post" action="/admin/descargar" class="bulkbar" data-bulk data-total="${valid}">
+  <input type="hidden" name="scope" value="busqueda" data-bulk-scope><input type="hidden" name="q" value="${esc(search)}"><input type="hidden" name="back" value="${esc(back)}">
+  <input type="hidden" name="token" value="" data-bulk-token>
+  <div class="bulk-info"><span class="bulk-ico" aria-hidden="true">⬇</span><div><b data-bulk-title>Descarga masiva</b>
+    <span class="muted tiny" data-bulk-text>${search ? `Los ${valid} documentos vigentes de esta búsqueda` : `Los ${valid} documentos vigentes de la lista`}. Marca casillas para elegir solo algunos.</span></div></div>
+  <div class="bulk-actions">
+    <button class="btn small primary" name="formato" value="zip" title="Un PDF por persona, más un índice en Excel">ZIP · un PDF por persona</button>
+    <button class="btn small" name="formato" value="pdf" title="Todos en un solo PDF, una página por documento">Un solo PDF para imprimir</button>
+    <button type="button" class="link" data-bulk-clear hidden>Quitar selección</button>
+  </div>
+  <p class="bulk-status tiny" data-bulk-status aria-live="polite" hidden></p>
+</form>`;
+}
+
+// Botones para descargar de golpe lo que se acaba de emitir
+function resultsDownload(results) {
+  const ids = results.map((r) => `<input type="hidden" name="ids" value="${r.id}">`).join('');
+  return `<form method="post" action="/admin/descargar" class="bulkbar inline" data-bulk-simple>
+  <input type="hidden" name="scope" value="ids"><input type="hidden" name="back" value="/admin/emitir"><input type="hidden" name="token" value="" data-bulk-token>${ids}
+  <div class="bulk-info"><span class="bulk-ico" aria-hidden="true">⬇</span><div><b>Descarga los ${results.length} documento(s)</b><span class="muted tiny">Para imprimirlos o enviarlos por tu cuenta.</span></div></div>
+  <div class="bulk-actions"><button class="btn small primary" name="formato" value="zip">ZIP · un PDF por persona</button>
+  <button class="btn small" name="formato" value="pdf">Un solo PDF para imprimir</button></div>
+  <p class="bulk-status tiny" data-bulk-status aria-live="polite" hidden></p>
+</form>`;
+}
+
 function adminDashboard({ stats, certs, search, flash, usage, entity, newLeads, usageAll }) {
   const isAdmin = !entity;
   return layout({ admin: true, active: 'panel', title: 'Documentos', body: `
@@ -211,21 +242,24 @@ ${usage ? adm.usageCard(usage) : ''}
 ${usageAll ? adm.usageTable(usageAll) : ''}
 <div class="row"><form method="get" class="search"><input name="q" value="${esc(search)}" placeholder="Buscar por folio, nombre, correo o programa"><button class="btn">Buscar</button></form>
 <a class="btn" href="/admin/exportar.csv">Exportar a Excel (CSV)</a></div>
-<div class="table-wrap"><table>
-<thead><tr><th>Folio</th><th>Titular</th><th>Programa</th><th>Horas</th>${isAdmin ? '<th>Emisor</th>' : ''}<th>Fecha</th><th>Estado</th><th></th></tr></thead>
+${bulkBar(certs, search)}
+<div class="table-wrap"><table class="docs" data-bulk-table>
+<thead><tr><th class="ck"><input type="checkbox" data-bulk-all aria-label="Seleccionar todos los vigentes"></th><th>Folio</th><th>Titular</th><th>Programa</th><th>Horas</th>${isAdmin ? '<th>Emisor</th>' : ''}<th>Fecha</th><th>Estado</th><th></th></tr></thead>
 <tbody>${certs.map((c) => `<tr>
+  <td class="ck">${c.status === 'valid' ? `<input type="checkbox" form="dl" name="ids" value="${c.id}" data-bulk-item aria-label="Seleccionar ${esc(c.code)}">` : ''}</td>
   <td><a href="/v/${encodeURIComponent(c.code)}"><code>${esc(c.code)}</code></a></td>
   <td>${esc(c.recipient_name)}<br><small class="muted">${esc(c.recipient_email)}</small></td>
   <td>${esc(c.course)}<br><small class="muted">${esc(c.type)}</small></td>
   <td>${c.hours > 0 ? c.hours : '<span class="muted">—</span>'}</td>${isAdmin ? `<td>${esc(c.entity_name)}</td>` : ''}<td>${c.issued_at}</td>
   <td><span class="pill ${c.status === 'valid' ? 'ok' : 'bad'}">${c.status === 'valid' ? 'Vigente' : 'Revocado'}</span></td>
   <td class="nowrap">
+    ${c.status === 'valid' ? `<a class="link" href="/v/${encodeURIComponent(c.code)}/pdf">PDF</a>` : ''}
     <a class="link" href="/admin/certificados/${c.id}">Corregir</a>
     <form method="post" action="/admin/certificados/${c.id}/enviar"><button class="link">Enviar</button></form>
     ${c.status === 'valid'
       ? `<form method="post" action="/admin/certificados/${c.id}/revocar" data-confirm="¿Revocar ${esc(c.code)}? Dejará de validarse."><input type="hidden" name="reason" value=""><button class="link danger">Revocar</button></form>`
       : `<form method="post" action="/admin/certificados/${c.id}/reactivar"><button class="link">Reactivar</button></form>`}
-  </td></tr>`).join('') || `<tr><td colspan="${isAdmin ? 8 : 7}" class="muted">Sin resultados</td></tr>`}</tbody></table></div>` });
+  </td></tr>`).join('') || `<tr><td colspan="${isAdmin ? 9 : 8}" class="muted">Sin resultados</td></tr>`}</tbody></table></div>` });
 }
 
 // Galería de plantillas de una empresa (también se pide por fetch al cambiar de empresa)
@@ -237,7 +271,7 @@ function adminIssue(entities, flash, results = [], signers = []) {
   return layout({ admin: true, active: 'emitir', title: 'Emitir diplomas', bodyClass: 'issue-page', body: `
 <h1>Emitir diplomas y certificados</h1>
 ${flash ? `<p class="alert ${flash.ok ? 'ok' : 'bad'}">${esc(flash.msg)}</p>` : ''}
-${results.length ? `<div class="panel"><h2>Emitidos</h2><ul>${results.map((r) => `<li><a href="/v/${encodeURIComponent(r.code)}"><code>${esc(r.code)}</code></a> — ${esc(r.recipient_name)} ${r.mail ? `<small class="muted">(${esc(r.mail)})</small>` : ''}</li>`).join('')}</ul></div>` : ''}
+${results.length ? `<div class="panel"><h2>Emitidos</h2>${resultsDownload(results)}<ul>${results.map((r) => `<li><a href="/v/${encodeURIComponent(r.code)}"><code>${esc(r.code)}</code></a> — ${esc(r.recipient_name)} ${r.mail ? `<small class="muted">(${esc(r.mail)})</small>` : ''}</li>`).join('')}</ul></div>` : ''}
 <form class="form issue-form" method="post" action="/admin/emitir">
   <section class="panel step"><h2><span class="step-no">1</span> Datos del documento</h2>
   <div class="cols">

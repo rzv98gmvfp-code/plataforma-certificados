@@ -206,3 +206,61 @@ document.querySelectorAll('[data-sigset]').forEach((set) => {
     hidden.value = out.toDataURL('image/png');
   });
 });
+
+// Descarga masiva: selección de documentos y aviso mientras se genera el archivo
+(() => {
+  const bar = document.querySelector('[data-bulk]');
+  if (bar) {
+    const items = () => [...document.querySelectorAll('[data-bulk-item]')];
+    const all = document.querySelector('[data-bulk-all]');
+    const scope = bar.querySelector('[data-bulk-scope]');
+    const title = bar.querySelector('[data-bulk-title]');
+    const text = bar.querySelector('[data-bulk-text]');
+    const clear = bar.querySelector('[data-bulk-clear]');
+    const total = Number(bar.dataset.total);
+    const defaultText = text.textContent;
+    const update = () => {
+      const n = items().filter((i) => i.checked).length;
+      scope.value = n ? 'ids' : 'busqueda';
+      bar.classList.toggle('has-sel', n > 0);
+      title.textContent = n ? `${n} seleccionado${n === 1 ? '' : 's'}` : 'Descarga masiva';
+      text.textContent = n ? 'Se descargarán solo los documentos marcados.' : defaultText;
+      clear.hidden = !n;
+      if (all) { all.checked = n > 0 && n === items().length; all.indeterminate = n > 0 && n < items().length; }
+      items().forEach((i) => i.closest('tr')?.classList.toggle('sel', i.checked));
+    };
+    all?.addEventListener('change', () => { items().forEach((i) => { i.checked = all.checked; }); update(); });
+    document.addEventListener('change', (e) => { if (e.target.matches('[data-bulk-item]')) update(); });
+    clear.addEventListener('click', () => { items().forEach((i) => { i.checked = false; }); update(); });
+    update();
+    if (!total) bar.hidden = true;
+  }
+
+  document.querySelectorAll('[data-bulk], [data-bulk-simple]').forEach((form) => {
+    const status = form.querySelector('[data-bulk-status]');
+    const buttons = [...form.querySelectorAll('button[name=formato]')];
+    form.addEventListener('submit', (e) => {
+      const isPdf = e.submitter?.value === 'pdf';
+      const n = form.matches('[data-bulk]') && form.querySelector('[data-bulk-scope]').value === 'ids'
+        ? document.querySelectorAll('[data-bulk-item]:checked').length
+        : (form.matches('[data-bulk]') ? Number(form.dataset.total) : form.querySelectorAll('input[name=ids]').length);
+      const token = Math.random().toString(36).slice(2, 12);
+      form.querySelector('[data-bulk-token]').value = token;
+      status.hidden = false; status.className = 'bulk-status tiny busy';
+      status.textContent = `Generando ${n} documento${n === 1 ? '' : 's'} ${isPdf ? 'en un solo PDF' : 'en un ZIP'}… ${n > 30 ? 'Puede tardar un poco; ' : ''}la descarga empezará sola.`;
+      setTimeout(() => buttons.forEach((b) => { b.disabled = true; }), 0);
+      const started = Date.now();
+      const done = (msg, ok = true) => {
+        clearInterval(timer); buttons.forEach((b) => { b.disabled = false; });
+        status.className = `bulk-status tiny ${ok ? 'ok' : ''}`; status.textContent = msg;
+        setTimeout(() => { status.hidden = true; }, 8000);
+      };
+      const timer = setInterval(() => {
+        if (document.cookie.split('; ').includes(`dl_token=${token}`)) {
+          document.cookie = 'dl_token=; Path=/; Max-Age=0';
+          done('Descarga en curso. Revisa la carpeta de descargas de tu navegador.');
+        } else if (Date.now() - started > 120000) done('Esto está tardando más de lo normal. Si no se descargó, intenta con menos documentos.', false);
+      }, 500);
+    });
+  });
+})();
