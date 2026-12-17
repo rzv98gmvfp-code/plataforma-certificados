@@ -151,7 +151,7 @@ function verifyForm({ id = '', dark = false, autofocus = false, value = '', noch
   <form class="verify vform" ${id ? `id="${id}"` : ''} action="/verificar" method="get" role="search">
     <label class="sr" for="folio-${id || 'f'}">Folio del documento</label>
     <span class="vform-icon">${svg('search')}</span>
-    <input id="folio-${id || 'f'}" name="folio" value="${esc(value)}" placeholder="Escribe o pega el folio o el enlace" required autocomplete="off" autocapitalize="characters" spellcheck="false" ${autofocus ? 'autofocus' : ''} data-verify-input>
+    <input id="folio-${id || 'f'}" name="folio" value="${esc(value)}" placeholder="Folio o enlace" required autocomplete="off" autocapitalize="characters" spellcheck="false" ${autofocus ? 'autofocus' : ''} data-verify-input>
     <button class="vform-scan" type="button" data-scan hidden aria-label="Escanear el código QR con la cámara" title="Escanear QR">${svg('camera')}</button>
     <button class="vform-go">Verificar</button>
   </form>
