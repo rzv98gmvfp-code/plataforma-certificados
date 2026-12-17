@@ -297,18 +297,33 @@ app.post('/admin/emitir', async (req, res) => {
   if (!entity || !entity.active || !canEntity(req, entity.id)) return fail('Entidad no válida.');
   if (!b.course) return fail('El programa es obligatorio.');
   if (hoursRaw && !(hours >= 1 && hours <= 5000)) return fail('Las horas deben ser un número entre 1 y 5000, o déjalas vacías.');
-  const lines = String(b.recipients || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const people = [], bad = [];
+  // Un titular por línea o separados por «|». Cada uno puede traer su correo («Nombre, correo»)
+  // o solo el nombre: en ese caso se usa el «Correo de envío» que se indique en el formulario.
+  const lines = String(b.recipients || '').split(/\r?\n|\|/).map((l) => l.trim()).filter(Boolean);
+  const sendTo = String(b.send_to || '').trim().toLowerCase();
+  const EMAIL = /^[^\s,;@]+@[^\s,;@]+\.[^\s,;@]+$/;
+  if (sendTo && !EMAIL.test(sendTo)) return fail(`El correo de envío «${sendTo}» no es válido.`);
+  const people = [], bad = [], noEmail = [];
   const seen = new Set();
   for (const l of lines) {
     const m = l.match(/^(.+?)[,;\t]\s*([^\s,;]+@[^\s,;]+\.[^\s,;]+)$/);
-    if (!m) { bad.push(l); continue; }
-    const email = m[2].toLowerCase();
-    if (seen.has(email)) { bad.push(`${l} (correo repetido)`); continue; }
-    seen.add(email); people.push({ name: m[1].trim(), email });
+    let name, email;
+    if (m) { name = m[1].trim(); email = m[2].toLowerCase(); }
+    else if (!l.includes('@') && /\p{L}/u.test(l)) {
+      name = l.replace(/[,;\t]+$/, '').trim();
+      if (!sendTo) { noEmail.push(name); continue; }
+      email = sendTo;
+    } else { bad.push(l); continue; }
+    // Con un correo propio no se repite el correo; con el correo de envío compartido, no se repite el nombre
+    const key = email === sendTo && !m ? `n:${name.toLowerCase()}` : `e:${email}`;
+    if (seen.has(key)) { bad.push(`${l} (${key.startsWith('n:') ? 'nombre' : 'correo'} repetido)`); continue; }
+    seen.add(key); people.push({ name, email });
+  }
+  if (noEmail.length) {
+    return fail(`${noEmail.length} titular(es) no tienen correo. Escribe un «Correo de envío» para mandarles sus documentos ahí, o usa el formato "Nombre, correo".`);
   }
   if (bad.length || !people.length) {
-    return fail(bad.length ? `Revisa ${bad.length} línea(s) (formato "Nombre, correo"): ${bad.slice(0, 10).join(' | ')}${bad.length > 10 ? ' …' : ''}` : 'Agrega al menos un titular.');
+    return fail(bad.length ? `Revisa ${bad.length} titular(es) (formato "Nombre" o "Nombre, correo"): ${bad.slice(0, 10).join(' | ')}${bad.length > 10 ? ' …' : ''}` : 'Agrega al menos un titular.');
   }
   if (people.length > MAX_ROWS) return fail(`Máximo ${MAX_ROWS} titulares por emisión.`);
   // Límites del plan (solo para cuentas de empresa; el administrador puede emitir siempre)

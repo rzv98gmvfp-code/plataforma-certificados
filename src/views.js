@@ -311,9 +311,11 @@ ${results.length ? `<div class="panel"><h2>Emitidos</h2>${resultsDownload(result
     <label class="btn">Subir lista<input type="file" accept=".xlsx,.csv,.txt" data-import-file hidden></label>
   </div>
   <div data-import-result hidden></div>
-  <label>Titulares — uno por línea: <code>Nombre completo, correo</code> <span class="muted" data-count></span>
+  <label>Titulares — uno por línea o separados por <code>|</code>: <code>Nombre completo, correo</code> o solo <code>Nombre completo</code> <span class="muted" data-count></span>
     <textarea name="recipients" rows="8" required placeholder="Ana Sofía Ramírez, ana@correo.com&#10;Luis Pérez, luis@correo.com" data-live="recipients"></textarea></label>
-  <label class="check"><input type="checkbox" name="send" value="1" checked> Enviar por correo a cada titular al emitir</label>
+  <label>Correo de envío <span class="muted tiny">· opcional: a este correo llegan los documentos de quienes no tengan correo en la lista</span>
+    <input type="email" name="send_to" placeholder="tucorreo@empresa.com"></label>
+  <label class="check"><input type="checkbox" name="send" value="1" checked> Enviar por correo al emitir (a cada titular o al correo de envío)</label>
   <button class="btn primary big" data-issue-btn>Emitir</button>
   </section>
 </form>` });

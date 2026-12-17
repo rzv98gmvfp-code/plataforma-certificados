@@ -54,7 +54,7 @@ if (importBox) {
   const btn = document.querySelector('[data-issue-btn]');
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const recount = () => {
-    const n = area.value.split(/\n/).filter((l) => l.trim()).length;
+    const n = area.value.split(/\n|\|/).filter((l) => l.trim()).length;
     count.textContent = n ? `(${n})` : '';
     btn.textContent = n > 1 ? `Emitir ${n} documentos` : 'Emitir';
   };
@@ -106,7 +106,7 @@ document.querySelectorAll('[data-tpl-picker]').forEach((picker) => {
     const type = val('type') || 'Diploma';
     const course = val('course').trim();
     const hours = parseInt(val('hours'), 10);
-    const first = val('name').trim() || val('recipients').split(/\r?\n/).map((l) => l.split(/[,;\t]/)[0].trim()).find(Boolean);
+    const first = val('name').trim() || val('recipients').split(/\r?\n|\|/).map((l) => l.split(/[,;\t]/)[0].trim()).find(Boolean);
     root.querySelectorAll('[data-f="type"]').forEach((el) => (el.textContent = type.toUpperCase()));
     root.querySelectorAll('[data-f="type-l"]').forEach((el) => (el.textContent = type.toLowerCase()));
     if (course) root.querySelectorAll('[data-f="course"]').forEach((el) => (el.textContent = course));
