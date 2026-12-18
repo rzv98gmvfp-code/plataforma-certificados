@@ -121,7 +121,8 @@ ${entities.length ? `<section class="l-section" id="empresas" data-reveal>
   <div><p class="kicker">Para empresas</p><h2>Un perfil público que trabaja por tu marca</h2>
     <p class="muted">Cada empresa emisora tiene su página con video animado, cifras reales, programas certificados y las empresas con las que trabaja. Es el lugar al que llega quien escanea tus documentos.</p>
     <ul class="checks"><li>Tu logo, tus colores y tu lema</li><li>Documentos, horas y personas certificadas, siempre al día</li><li>Carrusel de clientes y enlace a tu LinkedIn</li><li>Tu propio panel: emite, corrige, revoca y administra a tu equipo</li></ul>
-    ${entities[0] ? `<a class="btn" href="/entidades/${encodeURIComponent(entities[0].slug)}">Ver un perfil de ejemplo →</a>` : ''}</div>
+    ${(() => { const ex = entities.find((e) => e.slug === 'sprinteam') || entities[0]; // perfil de ejemplo: Sprinteam
+      return ex ? `<a class="btn" href="/entidades/${encodeURIComponent(ex.slug)}">Ver el perfil de ${esc(ex.name)} →</a>` : ''; })()}</div>
   <div class="mock-profile" aria-hidden="true">
     <div class="mp-hero"><span class="mp-logo"></span><span class="mp-line w60"></span><span class="mp-line w40 accent"></span></div>
     <div class="mp-stats"><span></span><span></span><span></span></div>
