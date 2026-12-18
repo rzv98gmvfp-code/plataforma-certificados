@@ -86,9 +86,10 @@ function shareLinks(cert, entity) {
   const addToProfile = new URL('https://www.linkedin.com/profile/add');
   addToProfile.searchParams.set('startTask', 'CERTIFICATION_NAME');
   addToProfile.searchParams.set('name', cert.course);
-  // LinkedIn solo acepta el ID numérico; si no lo hay, se usa el nombre de la empresa
+  // Empresa emisora: siempre el nombre (la app de LinkedIn en el celular ignora el ID y dejaba el campo vacío)
+  // y, si se conoce, también el ID numérico, con el que LinkedIn en la web enlaza la página y el logo de la empresa.
+  addToProfile.searchParams.set('organizationName', entity.name);
   if (/^\d+$/.test(entity.linkedin_org_id || '')) addToProfile.searchParams.set('organizationId', entity.linkedin_org_id);
-  else addToProfile.searchParams.set('organizationName', entity.name);
   addToProfile.searchParams.set('issueYear', year);
   addToProfile.searchParams.set('issueMonth', month);
   addToProfile.searchParams.set('certUrl', `${url}?o=li`); // ?o=li: el tablero cuenta las visitas desde LinkedIn
