@@ -522,3 +522,10 @@ document.querySelectorAll('[data-vchart]').forEach((wrap) => {
   svg.addEventListener('pointerleave', () => show(null));
   svg.addEventListener('click', (e) => show(e.target.closest('.hit')));
 });
+
+// Pagos: consultar la IP de salida del servidor (para registrarla en dLocal)
+document.querySelectorAll('[data-get-ip]').forEach((btn) => btn.addEventListener('click', async () => {
+  const out = document.querySelector('[data-server-ip]');
+  out.textContent = 'consultando…';
+  try { const r = await fetch('/admin/pagos/ip'); out.textContent = r.ok ? await r.text() : 'no se pudo consultar'; } catch { out.textContent = 'no se pudo consultar'; }
+}));

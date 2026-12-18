@@ -59,7 +59,7 @@ function privacy(s) {
 <p>El perfil público de cada entidad emisora muestra solo cifras agregadas (documentos, horas, personas y programas), sin datos de personas concretas.</p></section>
 
 <section id="remisiones"><h2>6. Proveedores y transferencias</h2>
-<p>Para operar usamos proveedores que tratan datos por nuestra cuenta: alojamiento web y servidores, y el servicio de correo electrónico con el que se envían los documentos. Sólo reciben lo necesario para prestar su servicio y están obligados a protegerlo.</p>
+<p>Para operar usamos proveedores que tratan datos por nuestra cuenta: alojamiento web y servidores, el servicio de correo electrónico con el que se envían los documentos y el procesador de pagos (dLocal), que recibe el nombre o razón social, el RFC o CURP y el correo de quien paga un plan para procesar el cobro. Los datos de tarjeta se capturan directamente en la página de dLocal; CertiAval no los recibe ni los guarda. Sólo reciben lo necesario para prestar su servicio y están obligados a protegerlo.</p>
 <p>No transferimos datos personales a terceros para sus propios fines, salvo en los casos en que la ley lo permite sin necesidad de consentimiento (por ejemplo, por requerimiento de una autoridad competente).</p></section>
 
 <section id="arco"><h2>7. Tus derechos (ARCO) y revocación del consentimiento</h2>

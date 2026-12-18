@@ -13,6 +13,7 @@ const A = require('./src/auth');
 const { renderPdf, renderPdfMany, qrPng } = require('./src/pdf');
 const { ZipWriter } = require('./src/zip');
 const { sendCertificate, sendBundle, sendNotice, smtpReady } = require('./src/mailer');
+const dlocal = require('./src/dlocal');
 const { BASE_URL, SIGNATURE_FONTS, SIGNATURE_COLORS } = require('./src/util');
 const V = require('./src/views');
 const { parseList, TEMPLATE_CSV, MAX_ROWS } = require('./src/importer');
@@ -738,6 +739,118 @@ app.get('/admin/ajustes', adminOnly, (req, res) => res.send(V.adminSettings(D.ge
 app.post('/admin/ajustes', adminOnly, (req, res) => {
   D.saveSettings(Object.fromEntries(Object.entries(req.body).map(([k, v]) => [k, String(v).slice(0, 500)])));
   res.redirect(withMsg('/admin/ajustes', true, 'Ajustes guardados. Los textos legales ya muestran los nuevos datos.'));
+});
+
+
+/* ---------- Pagos con dLocal ----------
+   La empresa elige su plan en el panel y paga en la página segura de dLocal (tarjeta, OXXO o SPEI).
+   dLocal avisa a /pagos/dlocal/aviso; ahí se verifica la firma, se vuelve a consultar el pago a dLocal
+   y, si está PAID con el monto correcto, se activa o renueva el plan de la empresa. */
+const RFC_RE = /^([A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}|[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]\d)$/; // RFC (12-13) o CURP (18)
+const payableEntities = (req) => myEntities(req);
+const ownPayment = (req) => { const p = q.paymentByOrder(String(req.query.order || req.params.order || '')); return p && canEntity(req, p.entity_id) ? p : null; };
+
+// Aplica lo que dLocal reporta. Solo se confía en el pago si coinciden el folio, la moneda y el monto.
+async function syncPayment(pay, data) {
+  if (!data) data = await dlocal.getPayment(pay.dlocal_id);
+  const ok = data.order_id === pay.order_id && data.currency === 'MXN' && Math.abs(Number(data.amount) - pay.amount) < 0.01;
+  if (!ok) {
+    console.error('Pago dLocal no coincide', pay.order_id, data.order_id, data.currency, data.amount);
+    D.updatePayment(pay.id, { status: 'ERROR', status_detail: 'Los datos del pago no coinciden con el pedido. Revisar en dLocal.' });
+    return q.payment(pay.id);
+  }
+  D.updatePayment(pay.id, { status: String(data.status || 'PENDING').toUpperCase(), status_detail: data.status_detail || null,
+    method: [data.payment_method_type, data.payment_method_id].filter(Boolean).join(' · ') || null });
+  const fresh = q.payment(pay.id);
+  if (fresh.status === 'PAID') {
+    const until = D.applyPayment(fresh.id);
+    if (until) {
+      const e = q.entity(fresh.entity_id), plan = q.plan(fresh.plan_id);
+      sendNotice({ to: D.getSettings().contact_email, subject: `Pago recibido: ${e.name} · ${plan.name} ($${fresh.amount} MXN)`,
+        text: `${e.name} pagó el plan ${plan.name} por $${fresh.amount} MXN con dLocal (${fresh.method || 'método no indicado'}).\nPedido ${fresh.order_id} · dLocal ${fresh.dlocal_id}\nPlan vigente hasta ${until}.\n\n${BASE_URL}/admin/pagos` })
+        .catch((err) => console.error('Aviso de pago no enviado', err.message));
+    }
+  }
+  return q.payment(pay.id);
+}
+
+app.get('/admin/pagos', (req, res) => {
+  const own = req.isAdmin ? null : req.user.entity_id;
+  res.send(V.adminPayments({ payments: q.payments(own), isAdmin: req.isAdmin, dlocal: { ready: dlocal.ready, mode: dlocal.MODE },
+    notifyUrl: `${BASE_URL}/pagos/dlocal/aviso`, flash: flashFrom(req), entities: payableEntities(req) }));
+});
+// IP pública de salida del servidor: dLocal solo acepta peticiones de IP registradas (Developers → Integration → IP Whitelist)
+app.get('/admin/pagos/ip', adminOnly, async (req, res) => {
+  try { res.type('text').send((await (await fetch('https://api.ipify.org', { signal: AbortSignal.timeout(8000) })).text()).trim()); }
+  catch { res.status(502).type('text').send('No se pudo consultar'); }
+});
+app.get('/admin/pagar', (req, res) => {
+  const ents = payableEntities(req);
+  const entity = ents.find((e) => e.id === Number(req.query.entidad)) || ents[0];
+  if (!entity) return res.redirect(withMsg('/admin/pagos', false, 'No hay una empresa activa para pagar.'));
+  res.send(V.adminPay({ entity, entities: ents, plans: q.activePlans(), user: req.user, ready: dlocal.ready, flash: flashFrom(req), planId: Number(req.query.plan) || null }));
+});
+const payHits = new Map();
+app.post('/admin/pagar', async (req, res) => {
+  const b = req.body;
+  const entity = q.entity(Number(b.entity_id));
+  const back = `/admin/pagar?entidad=${entity ? entity.id : ''}&plan=${Number(b.plan_id) || ''}`;
+  if (!dlocal.ready) return res.redirect(withMsg(back, false, 'Los pagos en línea aún no están activos. Escríbenos para contratar.'));
+  if (!entity || !entity.active || !canEntity(req, entity.id)) return res.redirect(withMsg('/admin/pagos', false, 'Empresa no válida.'));
+  const plan = q.plan(Number(b.plan_id));
+  if (!plan || !plan.active || !(plan.price_mxn > 0)) return res.redirect(withMsg(back, false, 'Elige un plan con precio. Los planes «a cotizar» se contratan con nosotros.'));
+  const doc = String(b.document || '').toUpperCase().replace(/[\s-]/g, '');
+  if (!RFC_RE.test(doc)) return res.redirect(withMsg(back, false, 'Escribe un RFC (12 o 13 caracteres) o una CURP (18) válidos. dLocal lo pide para cobrar en México.'));
+  const email = String(b.email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.redirect(withMsg(back, false, 'Escribe un correo válido para el comprobante.'));
+  const name = String(b.name || '').trim().slice(0, 100) || entity.legal_name || entity.name;
+  // Máximo 5 intentos por empresa cada 10 minutos
+  const now = Date.now(), hits = (payHits.get(entity.id) || []).filter((t) => now - t < 600e3);
+  if (hits.length >= 5) return res.redirect(withMsg(back, false, 'Demasiados intentos. Espera unos minutos.'));
+  hits.push(now); payHits.set(entity.id, hits);
+  D.setEntityRfc(entity.id, doc);
+  const pay = D.createPaymentRow({ order_id: `CA-${entity.id}-${now.toString(36)}-${crypto.randomBytes(3).toString('hex')}`.toUpperCase(),
+    entity_id: entity.id, plan_id: plan.id, user_id: req.user.id, amount: plan.price_mxn, payer_email: email, payer_document: doc });
+  try {
+    const r = await dlocal.createPayment({ amount: plan.price_mxn, orderId: pay.order_id,
+      description: `CertiAval plan ${plan.name} (${plan.period === 'año' ? 'anual' : 'mensual'}) - ${entity.name}`,
+      payer: { name, email, document: doc, reference: `E-${entity.id}` },
+      notificationUrl: `${BASE_URL}/pagos/dlocal/aviso`, callbackUrl: `${BASE_URL}/admin/pagos/retorno?order=${encodeURIComponent(pay.order_id)}` });
+    D.updatePayment(pay.id, { dlocal_id: r.id, status: String(r.status || 'PENDING').toUpperCase(), status_detail: r.status_detail || null });
+    if (!r.redirect_url) throw new Error('dLocal no devolvió la página de pago');
+    res.redirect(303, r.redirect_url);
+  } catch (e) {
+    console.error('dLocal: no se creó el pago', pay.order_id, e.message);
+    D.updatePayment(pay.id, { status: 'ERROR', status_detail: String(e.message).slice(0, 300) });
+    res.redirect(withMsg(back, false, 'No se pudo abrir la página de pago de dLocal. Intenta de nuevo en unos minutos; si sigue, escríbenos.'));
+  }
+});
+// Regreso desde dLocal: se consulta el estado real del pago (no se confía en los parámetros de la URL)
+app.get('/admin/pagos/retorno', async (req, res) => {
+  let pay = ownPayment(req);
+  if (!pay) return res.redirect(withMsg('/admin/pagos', false, 'No encontramos ese pago.'));
+  if (pay.dlocal_id && dlocal.ready && !pay.applied_at) {
+    try { pay = await syncPayment(pay); } catch (e) { console.error('dLocal: consulta de pago', pay.order_id, e.message); }
+  }
+  res.send(V.paymentResult({ pay, entity: q.entity(pay.entity_id), plan: q.plan(pay.plan_id) }));
+});
+app.post('/admin/pagos/:order/actualizar', async (req, res) => {
+  const pay = ownPayment(req);
+  if (!pay || !pay.dlocal_id) return res.redirect(withMsg('/admin/pagos', false, 'No encontramos ese pago.'));
+  try { const p = await syncPayment(pay); res.redirect(withMsg('/admin/pagos', true, `Pago ${p.order_id}: ${p.status}.`)); }
+  catch (e) { console.error(e); res.redirect(withMsg('/admin/pagos', false, 'No se pudo consultar el pago en dLocal.')); }
+});
+// Aviso (webhook) de dLocal. Se valida la firma y, aun así, se vuelve a consultar el pago a dLocal antes de activar nada.
+app.post('/pagos/dlocal/aviso', express.raw({ type: '*/*', limit: '100kb' }), async (req, res) => {
+  const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
+  if (!dlocal.verifyNotification(req.headers, raw)) { console.warn('Aviso dLocal con firma inválida'); return res.status(401).send('firma inválida'); }
+  let data;
+  try { data = JSON.parse(raw); } catch { return res.status(400).send('json'); }
+  const pay = (data.id && q.paymentByDlocal(data.id)) || (data.order_id && q.paymentByOrder(data.order_id));
+  if (!pay) return res.status(200).send('ok'); // no es nuestro: se confirma para que no reintente
+  if (!pay.dlocal_id && data.id) D.updatePayment(pay.id, { dlocal_id: String(data.id) });
+  try { await syncPayment(q.payment(pay.id)); res.status(200).send('ok'); }
+  catch (e) { console.error('Aviso dLocal: no se pudo confirmar', pay.order_id, e.message); res.status(500).send('reintentar'); }
 });
 
 app.use((err, req, res, next) => {

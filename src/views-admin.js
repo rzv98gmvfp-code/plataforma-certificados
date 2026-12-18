@@ -6,7 +6,7 @@ const draftUser = () => `u${(getViewer() || {}).id || 0}`;
 const money = (n) => `$${Number(n).toLocaleString('es-MX')}`;
 
 function usageCard(u) {
-  if (!u.plan) return '<div class="usage panel"><b>Sin plan asignado</b><span class="muted tiny">Puedes emitir sin límite mientras el administrador te asigna un plan.</span></div>';
+  if (!u.plan) return '<div class="usage panel"><b>Sin plan asignado</b><span class="muted tiny">Puedes emitir sin límite mientras el administrador te asigna un plan. <a href="/admin/pagar">Contratar un plan</a></span></div>';
   const pct = u.limit ? Math.min(100, Math.round((u.used / u.limit) * 100)) : 0;
   return `<div class="usage panel ${u.expired ? 'bad' : pct >= 90 ? 'warn' : ''}">
     <div class="row between"><b>Plan ${esc(u.plan.name)}</b>
@@ -14,7 +14,7 @@ function usageCard(u) {
     ${u.limit ? `<div class="meter" role="meter" aria-valuemin="0" aria-valuemax="${u.limit}" aria-valuenow="${u.used}"><span style="width:${pct}%"></span></div>
       <span class="tiny muted">${u.used} de ${u.limit} documentos este ${u.plan.period === 'año' ? 'año' : 'mes'} · te quedan ${u.remaining}</span>`
       : `<span class="tiny muted">${u.used} documentos este periodo · ilimitados</span>`}
-    <span class="tiny muted">Usuarios: ${u.users}${u.plan.user_limit ? ` de ${u.plan.user_limit}` : ''} · <a href="/planes" target="_blank">Ver planes</a></span>
+    <span class="tiny muted">Usuarios: ${u.users}${u.plan.user_limit ? ` de ${u.plan.user_limit}` : ''} · <a href="/admin/pagar">${u.expired ? '<b>Renovar ahora</b>' : 'Pagar o renovar'}</a> · <a href="/planes" target="_blank">Ver planes</a></span>
   </div>`;
 }
 

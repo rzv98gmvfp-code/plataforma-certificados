@@ -143,3 +143,16 @@ Los formularios del panel (Emitir, Corregir, empresa, planes, ajustes y usuario 
 El administrador ve todas las empresas o filtra una; cada empresa ve solo las suyas.
 
 No se cuentan las visitas con sesión iniciada ni las de robots. No se guarda la IP: solo una huella anónima que cambia cada día. Para distinguir el origen, el QR apunta a `/v/FOLIO?o=qr`, el botón del correo a `?o=mail` y LinkedIn a `?o=li`.
+
+## Pagos con dLocal
+
+Each company pays or renews its plan from the panel ("Mi plan" → "Pagar o renovar plan"). It pays on dLocal's secure page with card, OXXO or SPEI (Payins API, `REDIRECT` flow), so no card data passes through this server.
+
+- **Environment variables** (only on the server, never in the repository): `DLOCAL_X_LOGIN`, `DLOCAL_X_TRANS_KEY`, `DLOCAL_SECRET_KEY` and, optionally, `DLOCAL_ENV=sandbox` for testing (by default it charges in production).
+- **IP allowlist:** dLocal only accepts requests from registered IPs. The server's outbound IP is shown in "Pagos" → "Conexión con dLocal" → "Consultar".
+- **Notifications:** `POST /pagos/dlocal/aviso`. Each notification is processed like this:
+  - The `V2-HMAC-SHA256` signature is verified.
+  - The payment is queried again from dLocal.
+  - The plan is activated only if the order, the currency (MXN) and the amount match.
+  - The plan is applied only once. If the company already had that plan in force, the period is added at the end.
+- **Mexico:** dLocal requires the payer's document. The company's RFC (or a CURP) is requested and saved for the next payment.

@@ -637,3 +637,15 @@ table.docs tr.sel td { background:#f5f3ff; }
 .pw-toggle:hover { color:var(--ink); background:#f1f2f6; }
 .pw-toggle:focus-visible { outline:2px solid #4f46e5; outline-offset:1px; }
 .pw-toggle svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+
+/* Pagos */
+.plan-pick { border:0; padding:0; margin:0; display:grid; gap:10px; }
+.plan-pick legend { font-weight:600; font-size:14px; margin-bottom:6px; }
+.form label.plan-opt { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:12px; align-items:center; border:1px solid var(--line); border-radius:12px; padding:14px; cursor:pointer; background:#fff; font-weight:400; }
+.plan-opt input { width:auto; margin:0; }
+.plan-opt b { font-size:16px; } .plan-opt small { display:block; color:var(--muted); font-size:12.5px; margin-top:2px; }
+.plan-opt:has(input:checked) { border-color:#4f46e5; box-shadow:0 0 0 2px rgba(79,70,229,.15); background:#f7f7ff; }
+.plan-price { font-weight:800; font-size:20px; text-align:right; white-space:nowrap; } .plan-price small { font-weight:500; }
+.pay-result.ok h1 { color:var(--ok); } .pay-result.bad h1 { color:var(--bad); }
+.pill.warn { background:#fff4d6; color:#7a5200; }
+@media (max-width:520px) { .form label.plan-opt { grid-template-columns:auto minmax(0,1fr); } .plan-price { grid-column:2; text-align:left; } }

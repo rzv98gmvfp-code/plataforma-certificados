@@ -184,6 +184,12 @@ function newCode(prefix, year) {
 }
 
 const q = {
+  payment: (id) => db.prepare('SELECT * FROM payments WHERE id = ?').get(id),
+  paymentByOrder: (o) => db.prepare('SELECT * FROM payments WHERE order_id = ?').get(o),
+  paymentByDlocal: (d) => db.prepare('SELECT * FROM payments WHERE dlocal_id = ?').get(d),
+  payments: (entityId = null) => db.prepare(`SELECT p.*, e.name AS entity_name, pl.name AS plan_name, pl.period AS plan_period FROM payments p
+    JOIN entities e ON e.id = p.entity_id JOIN plans pl ON pl.id = p.plan_id ${entityId ? 'WHERE p.entity_id = ' + Number(entityId) : ''}
+    ORDER BY p.id DESC LIMIT 200`).all(),
   entities: () => db.prepare(`SELECT e.*, (SELECT COUNT(*) FROM certificates c WHERE c.entity_id = e.id) AS issued
                               FROM entities e ORDER BY e.active DESC, e.name`).all(),
   activeEntities: () => db.prepare('SELECT * FROM entities WHERE active = 1 ORDER BY name').all(),
@@ -531,6 +537,54 @@ function logVisit({ cert_id = null, entity_id = null, code = null, kind, source,
     .run(cert_id, entity_id, code ? String(code).slice(0, 40) : null, kind, source, visitor || null);
 }
 
+/* ---------- Pagos con dLocal ----------
+   Cada intento de pago queda registrado. El plan se aplica una sola vez (applied_at), cuando dLocal confirma PAID. */
+db.exec(`CREATE TABLE IF NOT EXISTS payments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id TEXT UNIQUE NOT NULL,
+  entity_id INTEGER NOT NULL REFERENCES entities(id),
+  plan_id INTEGER NOT NULL REFERENCES plans(id),
+  user_id INTEGER,
+  amount REAL NOT NULL, currency TEXT NOT NULL DEFAULT 'MXN',
+  status TEXT NOT NULL DEFAULT 'CREATED',   -- CREATED, PENDING, PAID, REJECTED, CANCELLED, EXPIRED, ERROR
+  status_detail TEXT, method TEXT,
+  dlocal_id TEXT, payer_email TEXT, payer_document TEXT,
+  applied_at TEXT, plan_until TEXT,
+  created_at TEXT DEFAULT (datetime('now')), updated_at TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS payments_entity ON payments(entity_id, created_at);`);
+{
+  const cols = db.prepare('PRAGMA table_info(entities)').all().map((c) => c.name);
+  if (!cols.includes('rfc')) db.exec('ALTER TABLE entities ADD COLUMN rfc TEXT'); // para facturar y para dLocal (documento del pagador)
+}
+function createPaymentRow(p) {
+  const r = db.prepare(`INSERT INTO payments (order_id, entity_id, plan_id, user_id, amount, payer_email, payer_document)
+    VALUES (?,?,?,?,?,?,?)`).run(p.order_id, p.entity_id, p.plan_id, p.user_id ?? null, p.amount, p.payer_email || null, p.payer_document || null);
+  return q.payment(r.lastInsertRowid);
+}
+function updatePayment(id, f) {
+  const keys = Object.keys(f).filter((k) => ['status', 'status_detail', 'method', 'dlocal_id'].includes(k));
+  if (!keys.length) return;
+  db.prepare(`UPDATE payments SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_at = datetime('now') WHERE id = ?`).run(...keys.map((k) => f[k] ?? null), id);
+}
+// Pago confirmado: activa el plan pagado. Si la empresa ya tenía ese plan vigente, el periodo se suma al final.
+// Se aplica una sola vez aunque dLocal avise varias veces.
+function applyPayment(id) {
+  const pay = q.payment(id);
+  if (!pay || pay.applied_at || pay.status !== 'PAID') return null;
+  const e = q.entity(pay.entity_id), plan = q.plan(pay.plan_id);
+  const today = new Date().toISOString().slice(0, 10);
+  const from = e.plan_id === plan.id && e.plan_until && e.plan_until >= today ? e.plan_until : today;
+  const d = new Date(`${from}T12:00:00Z`);
+  if (plan.period === 'año') d.setUTCFullYear(d.getUTCFullYear() + 1); else d.setUTCMonth(d.getUTCMonth() + 1);
+  const until = d.toISOString().slice(0, 10);
+  const r = db.prepare("UPDATE payments SET applied_at = datetime('now'), plan_until = ? WHERE id = ? AND applied_at IS NULL").run(until, id);
+  if (!r.changes) return null; // otro aviso ya lo aplicó
+  db.prepare('UPDATE entities SET plan_id = ?, plan_until = ? WHERE id = ?').run(plan.id, until, e.id);
+  return until;
+}
+const setEntityRfc = (id, rfc) => db.prepare('UPDATE entities SET rfc = ? WHERE id = ?').run(rfc || null, id);
+
 const visitCount = (entityId, days) => db.prepare(`SELECT COUNT(*) AS n FROM visits WHERE kind = 'view' AND at >= datetime('now', ?)
   ${entityId ? 'AND entity_id = ' + Number(entityId) : ''}`).get(`-${Number(days)} days`).n;
 
@@ -572,6 +626,6 @@ function visitStats(entityId, days) {
   return { days, totals, prev, daily, sources, top, byEntity, recent, missing, today };
 }
 
-module.exports = { logVisit, visitStats, visitCount, SESSION_KEY, getSettings, saveSettings, hashPassword, checkPassword, saveUser, deleteUser, touchLogin, savePlan, deletePlan, usage,
+module.exports = { createPaymentRow, updatePayment, applyPayment, setEntityRfc, logVisit, visitStats, visitCount, SESSION_KEY, getSettings, saveSettings, hashPassword, checkPassword, saveUser, deleteUser, touchLogin, savePlan, deletePlan, usage,
   saveLead, setLeadStatus, deleteLead, updateCertificate, deleteCertificate, setDefaultTemplate, setDefaultNameFont, setDefaultLeadText, resignEntity,
   db, q, createEntity, updateEntity, saveClient, deleteClient, saveSigner, signersFor, issueCertificate, setStatus, logEmail, verifySignature, LOGO_DIR, DATA_DIR };

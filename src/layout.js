@@ -23,7 +23,7 @@ function adminNav(active = '') {
   const isAdmin = u.role === 'admin';
   const links = [
     ['/admin', 'Documentos', 'panel'], ['/admin/emitir', 'Emitir', 'emitir'], ['/admin/consultas', 'Consultas', 'consultas'],
-    ['/admin/entidades', isAdmin ? 'Empresas' : 'Mi empresa', 'entidades'], ['/admin/firmas', 'Firmas', 'firmas'], ['/admin/usuarios', isAdmin ? 'Usuarios' : 'Equipo', 'usuarios'],
+    ['/admin/entidades', isAdmin ? 'Empresas' : 'Mi empresa', 'entidades'], ['/admin/firmas', 'Firmas', 'firmas'], ['/admin/usuarios', isAdmin ? 'Usuarios' : 'Equipo', 'usuarios'], ['/admin/pagos', isAdmin ? 'Pagos' : 'Mi plan', 'pagos'],
     ...(isAdmin ? [['/admin/planes', 'Planes', 'planes'], ['/admin/solicitudes', 'Solicitudes', 'solicitudes'], ['/admin/ajustes', 'Ajustes', 'ajustes']] : []),
     ['/admin/cuenta', 'Mi cuenta', 'cuenta'],
   ];

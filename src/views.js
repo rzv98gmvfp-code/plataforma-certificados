@@ -480,4 +480,4 @@ ${isAdmin ? `<details class="panel"><summary><b>+ Registrar nueva empresa</b></s
 }
 
 module.exports = { leadField, setViewer, galleryFor, adminSignatures, signaturePreview, entityProfile, certificatePage, notFound, adminDashboard, adminIssue, adminEntities,
-  ...site, ...legal, ...adm.views, ...require('./views-visits') };
+  ...site, ...legal, ...adm.views, ...require('./views-visits'), ...require('./views-pay') };
