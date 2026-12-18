@@ -223,4 +223,12 @@ function footerLayout(T, count) {
 // Tamaño de la firma: 60 % a 160 % (100 = normal)
 const sigScale = (s) => Math.min(1.6, Math.max(0.6, (Number(s && s.signature_size) || 100) / 100));
 
-module.exports = { NAME_FONTS, isNameFont, nameFontKey, nameTop, footerLayout, sigScale, W, H, PALETTES, LAYOUTS, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, resolveTemplate, decoSvg };
+// ---------- Texto antes del programa («por haber concluido satisfactoriamente») ----------
+const DEFAULT_LEAD = 'por haber concluido satisfactoriamente';
+const LEAD_SUGGESTIONS = [DEFAULT_LEAD, 'por haber acreditado', 'por haber aprobado', 'por haber completado', 'por su participación en',
+  'por haber asistido a', 'por haber cursado y aprobado', 'por su destacada participación en', 'en reconocimiento por completar'];
+const cleanLead = (t) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 110);
+// Texto guardado en el documento; si no tiene, el de siempre
+const leadText = (cert) => cleanLead(cert && cert.lead_text) || DEFAULT_LEAD;
+
+module.exports = { DEFAULT_LEAD, LEAD_SUGGESTIONS, cleanLead, leadText, NAME_FONTS, isNameFont, nameFontKey, nameTop, footerLayout, sigScale, W, H, PALETTES, LAYOUTS, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, resolveTemplate, decoSvg };

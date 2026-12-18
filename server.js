@@ -5,7 +5,9 @@ const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
 const D = require('./src/db');
-const { isTemplate, isNameFont } = require('./src/templates');
+const { isTemplate, isNameFont, cleanLead, DEFAULT_LEAD } = require('./src/templates');
+// Texto antes del programa: vacío o igual al de siempre se guarda como null
+const leadOrNull = (t) => { const v = cleanLead(t); return v && v !== DEFAULT_LEAD ? v : null; };
 const { q, createEntity, updateEntity, saveClient, deleteClient, saveSigner, issueCertificate, setStatus, logEmail, verifySignature, LOGO_DIR } = D;
 const A = require('./src/auth');
 const { renderPdf, renderPdfMany, qrPng } = require('./src/pdf');
@@ -336,10 +338,12 @@ app.post('/admin/emitir', async (req, res) => {
   }
   const template = isTemplate(b.template) ? b.template : (entity.default_template || null);
   const name_font = isNameFont(b.name_font) ? b.name_font : null; // vacío = la letra de la plantilla
+  const lead_text = leadOrNull(b.lead_text);
   const results = people.map((p) => issueCertificate({ entity_id: entity.id, type: b.type, recipient_name: p.name,
-    recipient_email: p.email, course: b.course, hours, description: b.description, issued_at: b.issued_at, signer_ids: b.signer_ids, template, name_font }));
+    recipient_email: p.email, course: b.course, hours, description: b.description, issued_at: b.issued_at, signer_ids: b.signer_ids, template, name_font, lead_text }));
   if (template) D.setDefaultTemplate(entity.id, template); // la próxima emisión propone el mismo diseño
   if (b.name_font !== undefined) D.setDefaultNameFont(entity.id, name_font); // y la misma letra para el nombre
+  if (b.lead_text !== undefined) D.setDefaultLeadText(entity.id, lead_text); // y el mismo texto antes del programa
   // Los correos salen en segundo plano para que una lista grande no deje la página esperando
   if (b.send) queueEmails(results.map((c) => c.id));
   const msg = `Se emitieron ${results.length} documento(s).` + (b.send ? ' Los correos se están enviando en segundo plano; el avance se ve en el panel.' : '');
@@ -413,7 +417,8 @@ app.post('/admin/certificados/:id', loadOwnCert, (req, res) => {
     recipient_name: String(b.recipient_name).slice(0, 160), recipient_email: String(b.recipient_email), course: String(b.course).slice(0, 200),
     hours, description: String(b.description || '').slice(0, 160), issued_at: b.issued_at,
     template: isTemplate(b.template) ? b.template : req.cert.template,
-    name_font: b.name_font === undefined ? req.cert.name_font : (isNameFont(b.name_font) ? b.name_font : null) });
+    name_font: b.name_font === undefined ? req.cert.name_font : (isNameFont(b.name_font) ? b.name_font : null),
+    lead_text: b.lead_text === undefined ? req.cert.lead_text : leadOrNull(b.lead_text) });
   res.redirect(withMsg(back, true, 'Documento corregido. El folio y el QR no cambian.'));
 });
 app.post('/admin/certificados/:id/borrar', adminOnly, loadOwnCert, (req, res) => {

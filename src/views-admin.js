@@ -39,6 +39,7 @@ ${alert(flash)}
   <label>Correo del titular<input type="email" name="recipient_email" value="${esc(c.recipient_email)}" required></label></div>
   <div class="cols"><label>Tipo<select name="type" data-live="type">${['Diploma', 'Certificado', 'Constancia'].map((t) => `<option ${c.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
   <label>Fecha de emisión<input type="date" name="issued_at" value="${esc(c.issued_at)}" required></label></div>
+  ${require('./views').leadField(c.lead_text)}
   <label>Programa / curso<input name="course" value="${esc(c.course)}" required maxlength="200" data-live="course"></label>
   <div class="cols"><label>Horas (vacío si no aplica)<input type="number" name="hours" min="1" max="5000" value="${c.hours > 0 ? c.hours : ''}" data-live="hours"></label>
   <label>Descripción breve<input name="description" value="${esc(c.description || '')}" maxlength="160"></label></div>

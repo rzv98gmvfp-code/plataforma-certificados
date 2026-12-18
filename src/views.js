@@ -265,6 +265,14 @@ ${bulkBar(certs, search)}
 // Galería de plantillas de una empresa (también se pide por fetch al cambiar de empresa)
 const galleryFor = (entity, selected) => certHtml.templateGallery(entity, signersFor({}, entity), selected);
 
+// Campo del texto que va arriba del programa, con sugerencias
+function leadField(value) {
+  const { DEFAULT_LEAD, LEAD_SUGGESTIONS } = require('./templates');
+  return `<label>Texto antes del programa <span class="muted tiny">· aparece arriba del nombre del programa</span>
+    <input name="lead_text" value="${esc(value || DEFAULT_LEAD)}" maxlength="110" list="lead-sugs" placeholder="${esc(DEFAULT_LEAD)}" data-live="lead" autocomplete="off"></label>
+  <datalist id="lead-sugs">${LEAD_SUGGESTIONS.map((t) => `<option value="${esc(t)}"></option>`).join('')}</datalist>`;
+}
+
 function adminIssue(entities, flash, results = [], signers = []) {
   const today = new Date().toISOString().slice(0, 10);
   const first = entities[0];
@@ -275,9 +283,10 @@ ${results.length ? `<div class="panel"><h2>Emitidos</h2>${resultsDownload(result
 <form class="form issue-form" method="post" action="/admin/emitir">
   <section class="panel step"><h2><span class="step-no">1</span> Datos del documento</h2>
   <div class="cols">
-    <label>Entidad emisora<select name="entity_id" required ${entities.length === 1 ? 'data-single' : ''} data-entity-select>${entities.map((e) => `<option value="${e.id}" data-nf="${esc(e.default_name_font || '')}">${esc(e.name)}</option>`).join('')}</select></label>
+    <label>Entidad emisora<select name="entity_id" required ${entities.length === 1 ? 'data-single' : ''} data-entity-select>${entities.map((e) => `<option value="${e.id}" data-nf="${esc(e.default_name_font || '')}" data-lead="${esc(e.default_lead_text || '')}">${esc(e.name)}</option>`).join('')}</select></label>
     <label>Tipo<select name="type" data-live="type"><option>Diploma</option><option>Certificado</option><option>Constancia</option></select></label>
   </div>
+  ${leadField(first ? first.default_lead_text : '')}
   <label>Programa / curso<input name="course" required placeholder="Programa de Agilidad y Scrum Master" data-live="course"></label>
   <div class="cols">
     <label>Horas (opcional)<input type="number" name="hours" min="1" max="5000" placeholder="Ej. 112 — vacío si no aplica" data-live="hours"></label>
@@ -460,5 +469,5 @@ ${entities.map((e) => `<details class="panel" ${entities.length === 1 ? 'open' :
 ${isAdmin ? `<details class="panel"><summary><b>+ Registrar nueva empresa</b></summary>${form(null)}</details>` : ''}` });
 }
 
-module.exports = { setViewer, galleryFor, adminSignatures, signaturePreview, entityProfile, certificatePage, notFound, adminDashboard, adminIssue, adminEntities,
+module.exports = { leadField, setViewer, galleryFor, adminSignatures, signaturePreview, entityProfile, certificatePage, notFound, adminDashboard, adminIssue, adminEntities,
   ...site, ...legal, ...adm.views };

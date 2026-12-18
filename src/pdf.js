@@ -4,7 +4,7 @@ const QRCode = require('qrcode');
 const path = require('path');
 const { signersFor } = require('./db');
 const { hoursLabel, formatDate, certUrl, logoPath, hasLogo, SIGNATURE_FONTS, FONTS_DIR, signatureFont, signaturePath, signatureKind, signatureColor } = require('./util');
-const { resolveTemplate, NAME_FONTS, nameFontKey, nameTop, footerLayout, sigScale } = require('./templates');
+const { leadText, resolveTemplate, NAME_FONTS, nameFontKey, nameTop, footerLayout, sigScale } = require('./templates');
 
 async function qrPng(code, color = '#111111') {
   return QRCode.toBuffer(certUrl(code), { width: 600, margin: 1, errorCorrectionLevel: 'M', color: { dark: color } });
@@ -85,7 +85,12 @@ async function drawCert(doc, cert, entity) {
   put(cert.recipient_name, nameTop(NF, nameSize), nameFont, nameSize, col(T.nameColor), { lineBreak: false });
   const lx = left ? x1 : cx - 190;
   doc.moveTo(lx, 252).lineTo(lx + 380, 252).lineWidth(0.8).stroke('#c9ccd3');
-  put('por haber concluido satisfactoriamente', 266, 'Helvetica', 13, gray);
+  // Texto antes del programa (editable al emitir); se reduce si no cabe en una línea
+  const lead = leadText(cert);
+  let leadSize = 13;
+  doc.font('Helvetica').fontSize(leadSize);
+  while (doc.widthOfString(lead) > bw && leadSize > 9) doc.fontSize(--leadSize);
+  put(lead, 266 + (13 - leadSize) / 2, 'Helvetica', leadSize, gray, { lineBreak: false });
   put(cert.course, 288, 'Helvetica-Bold', 19, dark);
   let yNext = doc.y + 8;
   if (cert.hours > 0) { // la línea de duración solo aparece si el programa indica horas

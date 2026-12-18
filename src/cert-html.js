@@ -3,7 +3,7 @@
 const PDFDocument = require('pdfkit');
 const path = require('path');
 const { esc, hoursLabel, formatDate, hasLogo, SIGNATURE_FONTS, FONTS_DIR, signatureFont, signatureKind, signatureColor } = require('./util');
-const { resolveTemplate, decoSvg, W, H, LAYOUTS, PALETTES, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, NAME_FONTS, nameFontKey, nameTop, footerLayout, sigScale } = require('./templates');
+const { leadText, resolveTemplate, decoSvg, W, H, LAYOUTS, PALETTES, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, NAME_FONTS, nameFontKey, nameTop, footerLayout, sigScale } = require('./templates');
 
 // Documento solo para medir textos con las mismas fuentes del PDF
 const meter = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 0 });
@@ -42,6 +42,8 @@ function certificateArt(cert, entity, { signers = [], templateId, qrSrc } = {}) 
   const left = T.align === 'left';
   const x1 = T.x1, x2 = T.x2, bw = x2 - x1, cx = (x1 + x2) / 2;
   const al = `text-align:${left ? 'left' : 'center'}`;
+  const lead = leadText(cert);
+  const leadSize = fit('Helvetica', lead, 13, bw, 9).size;
   const nk = nameFontKey(cert, T), NF = NAME_FONTS[nk];
   const nameSize = fit(NF.pdf || NF.file, cert.recipient_name, NF.base, bw, 18).size;
   const nameY = nameTop(NF, nameSize);
@@ -71,7 +73,7 @@ function certificateArt(cert, entity, { signers = [], templateId, qrSrc } = {}) 
   <div class="c-t c-muted" ${box(x1, 180, bw, `${al};font-size:${u(13)}`)}>${esc(entity.name)} otorga el presente <span data-f="type-l">${esc(cert.type.toLowerCase())}</span> a</div>
   <div class="c-t c-name n-${nk}" ${box(x1, nameY, bw, `${al};font-size:${u(nameSize)};color:var(--${T.nameColor});${nameCss}`)} data-f="name">${esc(cert.recipient_name)}</div>
   <div class="c-rule" ${box(left ? x1 : cx - 190, 252, 380)}></div>
-  <div class="c-t c-muted" ${box(x1, 266, bw, `${al};font-size:${u(13)}`)}>por haber concluido satisfactoriamente</div>
+  <div class="c-t c-muted c-lead" ${box(x1, 266 + (13 - leadSize) / 2, bw, `${al};font-size:${u(leadSize)};white-space:nowrap`)} data-f="lead">${esc(lead)}</div>
   <div class="c-flow" ${box(x1, 288, bw, al)}>
     <div class="c-course" style="font-size:${u(19)}" data-f="course">${esc(cert.course)}</div>
     <div class="c-muted c-hours" style="font-size:${u(13)};margin-top:${u(8)}" data-f="hours" ${cert.hours > 0 ? '' : 'hidden'}>con una duración total de <b style="color:${T.brand ? 'var(--p)' : 'var(--a)'}">${cert.hours > 0 ? hoursLabel(cert.hours) : ''}</b></div>

@@ -118,6 +118,14 @@ document.querySelectorAll('[data-tpl-picker]').forEach((picker) => {
     root.querySelectorAll('[data-f="type"]').forEach((el) => (el.textContent = type.toUpperCase()));
     root.querySelectorAll('[data-f="type-l"]').forEach((el) => (el.textContent = type.toLowerCase()));
     if (course) root.querySelectorAll('[data-f="course"]').forEach((el) => (el.textContent = course));
+    const lead = val('lead').trim();
+    root.querySelectorAll('[data-f="lead"]').forEach((el) => {
+      el.textContent = lead || 'por haber concluido satisfactoriamente';
+      if (!el.dataset.fs) el.dataset.fs = el.style.fontSize;
+      el.style.fontSize = el.dataset.fs;
+      let px = parseFloat(getComputedStyle(el).fontSize);
+      while (el.scrollWidth > el.clientWidth + 1 && px > 6) { px -= 0.5; el.style.fontSize = `${px}px`; }
+    });
     if (first) root.querySelectorAll('[data-f="name"]').forEach((el) => (el.textContent = first));
     root.querySelectorAll('[data-f="hours"]').forEach((el) => {
       el.hidden = !(hours > 0);
@@ -302,6 +310,8 @@ document.querySelectorAll('[data-tpl-picker]').forEach((picker) => {
   if (sel && link) sel.addEventListener('change', () => { link.href = `/admin/firmas?entidad=${sel.value}`; });
   // Cada empresa propone su propia letra para el nombre
   if (sel) sel.addEventListener('change', () => {
+    const leadIn = form.querySelector('[name=lead_text]'), opt = sel.selectedOptions[0];
+    if (leadIn && opt) { leadIn.value = opt.dataset.lead || 'por haber concluido satisfactoriamente'; leadIn.dispatchEvent(new Event('input', { bubbles: true })); }
     const want = sel.selectedOptions[0]?.dataset.nf || '';
     const radio = form.querySelector(`input[name=name_font][value="${want}"]`);
     if (radio) { radio.checked = true; if (want) radio.closest('details')?.setAttribute('open', ''); }
