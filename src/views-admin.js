@@ -1,6 +1,7 @@
 // Secciones del panel: uso del plan, corrección de documentos, usuarios, planes, solicitudes y ajustes.
 const { esc, formatDate } = require('./util');
-const { layout, alert } = require('./layout');
+const { layout, alert, getViewer } = require('./layout');
+const draftUser = () => `u${(getViewer() || {}).id || 0}`;
 
 const money = (n) => `$${Number(n).toLocaleString('es-MX')}`;
 
@@ -34,9 +35,9 @@ function adminCertEdit(c, entity, flash, isAdmin) {
 ${alert(flash)}
 <p class="muted">El folio y el QR se conservan: quien ya tenga el enlace verá los datos corregidos. Emisor: <b>${esc(entity.name)}</b> ·
 <a href="/v/${encodeURIComponent(c.code)}" target="_blank">ver documento ↗</a></p>
-<form class="form panel" method="post" action="/admin/certificados/${c.id}">
+<form class="form panel" method="post" action="/admin/certificados/${c.id}" data-autosave="doc-${c.id}-${draftUser()}">
   <div class="cols"><label>Nombre del titular<input name="recipient_name" value="${esc(c.recipient_name)}" required maxlength="160" data-live="name"></label>
-  <label>Correo del titular<input type="email" name="recipient_email" value="${esc(c.recipient_email)}" required></label></div>
+  <label>Correo del titular <span class="muted tiny">· opcional</span><input type="email" name="recipient_email" value="${esc(c.recipient_email)}"></label></div>
   <div class="cols"><label>Tipo<select name="type" data-live="type">${['Diploma', 'Certificado', 'Constancia'].map((t) => `<option ${c.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
   <label>Fecha de emisión<input type="date" name="issued_at" value="${esc(c.issued_at)}" required></label></div>
   ${require('./views').leadField(c.lead_text)}
@@ -84,7 +85,7 @@ ${isAdmin ? '<p class="muted tiny">La cuenta maestra (usuario y contraseña del 
     ${u.id !== me.id ? `<form method="post" action="/admin/usuarios/${u.id}" data-confirm="¿Eliminar el acceso de ${esc(u.name)}?"><input type="hidden" name="reason"><input type="hidden" name="action" value="delete"><button class="link danger">Eliminar</button></form>` : ''}
   </details></td></tr>`).join('') || `<tr><td colspan="6" class="muted">Aún no hay usuarios.</td></tr>`}</tbody></table></div>
 
-<form class="form panel" method="post" action="/admin/usuarios">
+<form class="form panel" method="post" action="/admin/usuarios" data-autosave="usuario-nuevo-${draftUser()}">
   <h2>Agregar usuario</h2>
   <div class="cols"><label>Nombre<input name="name" required maxlength="120"></label><label>Correo (con él inicia sesión)<input type="email" name="email" required></label></div>
   ${isAdmin ? `<div class="cols"><label>Rol<select name="role"><option value="entity">Empresa</option><option value="admin">Administrador de la plataforma</option></select></label>
@@ -120,7 +121,7 @@ ${user.id ? `<form class="form panel" method="post" action="/admin/cuenta"><h2>C
 }
 
 function planForm(p) {
-  return `<form class="form" method="post" action="${p ? `/admin/planes/${p.id}` : '/admin/planes'}">
+  return `<form class="form" method="post" action="${p ? `/admin/planes/${p.id}` : '/admin/planes'}" data-autosave="plan-${p ? p.id : 'nuevo'}-${draftUser()}">
     <div class="cols"><label>Nombre<input name="name" value="${esc(p ? p.name : '')}" required maxlength="60"></label>
     <label>Descripción corta<input name="tagline" value="${esc(p ? p.tagline || '' : '')}" maxlength="120"></label></div>
     <div class="cols4"><label>Precio MXN (vacío = a cotizar)<input name="price_mxn" inputmode="numeric" value="${p && p.price_mxn != null ? p.price_mxn : ''}"></label>
@@ -170,7 +171,7 @@ function adminSettings(s, flash, { smtpReady }) {
   return layout({ admin: true, active: 'ajustes', title: 'Ajustes', body: `
 <h1>Ajustes de la plataforma</h1>${alert(flash)}
 ${missing.length ? '<p class="alert bad">Faltan datos del responsable. El aviso de privacidad los muestra como «por definir» hasta que los completes.</p>' : ''}
-<form class="form panel" method="post" action="/admin/ajustes">
+<form class="form panel" method="post" action="/admin/ajustes" data-autosave="ajustes-${draftUser()}">
   <h2>Datos del responsable</h2>
   <p class="muted tiny">Aparecen en el <a href="/privacidad" target="_blank">aviso de privacidad</a> y en los <a href="/terminos" target="_blank">términos</a>.</p>
   <div class="cols">${f('operator_name', 'Nombre comercial')}${f('operator_legal_name', 'Razón social o nombre de la persona física')}</div>

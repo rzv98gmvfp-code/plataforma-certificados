@@ -42,7 +42,7 @@ function mapColumns(header) {
   const email = h.findIndex((c) => /correo|e-?mail|mail/.test(c));
   const surnames = h.map((c, i) => (/apellido|surname|last ?name/.test(c) ? i : -1)).filter((i) => i >= 0);
   let name = h.findIndex((c, i) => !surnames.includes(i) && /nombre|name|participante|alumno|titular|asistente/.test(c));
-  if (email < 0 || name < 0) return null;
+  if (name < 0) return null; // la columna de correo es opcional: sin ella se usa el «Correo de envío»
   return { name, surnames, email };
 }
 
@@ -60,7 +60,7 @@ function toPeople(rows) {
     let name, email;
     if (cols) {
       name = clean([r[cols.name], ...cols.surnames.map((j) => r[j])].filter(Boolean).join(' '));
-      email = (r[cols.email] || '').toLowerCase();
+      email = cols.email >= 0 ? (r[cols.email] || '').toLowerCase() : '';
     } else {
       const ei = r.findIndex((c) => EMAIL_RE.test(c));
       email = ei >= 0 ? r[ei].toLowerCase() : '';
@@ -68,9 +68,10 @@ function toPeople(rows) {
     }
     const rowNum = i + 1, text = r.join(' | ');
     if (!name) { errors.push({ row: rowNum, text, reason: 'Falta el nombre' }); continue; }
-    if (!EMAIL_RE.test(email)) { errors.push({ row: rowNum, text, reason: email ? 'Correo no válido' : 'Falta el correo' }); continue; }
-    if (seen.has(email)) { errors.push({ row: rowNum, text, reason: `Correo repetido (fila ${seen.get(email)})` }); continue; }
-    seen.set(email, rowNum);
+    if (email && !EMAIL_RE.test(email)) { errors.push({ row: rowNum, text, reason: 'Correo no válido' }); continue; }
+    const key = email || `nombre:${name.toLowerCase()}`; // sin correo, no se repite el nombre
+    if (seen.has(key)) { errors.push({ row: rowNum, text, reason: `${email ? 'Correo' : 'Nombre'} repetido (fila ${seen.get(key)})` }); continue; }
+    seen.set(key, rowNum);
     people.push({ name, email });
   }
   return { people, errors, hasHeader: !!cols };

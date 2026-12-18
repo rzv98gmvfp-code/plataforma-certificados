@@ -4,6 +4,8 @@ const { hoursLabel, esc, formatDate, maskEmail, shareLinks, hasLogo, BASE_URL, S
 
 const { LOGO_MARK } = require('./brand');
 const { layout, setViewer, getViewer, alert, ASSET_V } = require('./layout');
+// Identifica los borradores guardados en el navegador por usuario (dos personas en la misma computadora no se mezclan)
+const draftUser = () => `u${(getViewer() || {}).id || 0}`;
 const site = require('./views-site');
 const legal = require('./views-legal');
 const adm = require('./views-admin');
@@ -159,7 +161,7 @@ ${flash ? `<p class="alert ${flash.ok ? 'ok' : 'bad'}">${esc(flash.msg)}</p>` : 
     </div>
     <h3>Enviar por correo</h3>
     <form class="mailform" method="post" action="/v/${encodeURIComponent(cert.code)}/enviar">
-      <p class="muted">Solo se envía al correo del titular (<b>${esc(maskEmail(cert.recipient_email))}</b>)${entity.contact_email ? ` o al de ${esc(entity.name)} (<b>${esc(maskEmail(entity.contact_email))}</b>)` : ''}. Escríbelo completo para confirmar.</p>
+      <p class="muted">Solo se envía ${cert.recipient_email ? `al correo del titular (<b>${esc(maskEmail(cert.recipient_email))}</b>)` : ''}${cert.recipient_email && entity.contact_email ? ' o ' : ''}${entity.contact_email ? `al de ${esc(entity.name)} (<b>${esc(maskEmail(entity.contact_email))}</b>)` : ''}. Escríbelo completo para confirmar.</p>
       <input type="email" name="email" required placeholder="tu@correo.com">
       <button class="btn primary">Enviar</button>
       ${smtpReady ? '' : '<p class="muted tiny">Modo demo: sin SMTP configurado, el correo se guarda en data/outbox.</p>'}
@@ -224,7 +226,7 @@ function resultsDownload(results) {
 </form>`;
 }
 
-function adminDashboard({ stats, certs, search, flash, usage, entity, newLeads, usageAll }) {
+function adminDashboard({ stats, certs, search, flash, usage, entity, newLeads, usageAll, visits30 }) {
   const isAdmin = !entity;
   return layout({ admin: true, active: 'panel', title: 'Documentos', body: `
 <div class="row between"><h1>${isAdmin ? 'Documentos de todas las empresas' : `Documentos de ${esc(entity.name)}`}</h1>
@@ -237,6 +239,7 @@ ${usage ? adm.usageCard(usage) : ''}
   <div><b>${stats.valid}</b><span>Vigentes</span></div>
   <div><b>${stats.revoked}</b><span>Revocados</span></div>
   <div><b>${stats.hours}</b><span>Horas certificadas</span></div>
+  ${visits30 !== undefined ? `<a class="stat-link" href="/admin/consultas"><b>${Number(visits30).toLocaleString('es-MX')}</b><span>Consultas en 30 días →</span></a>` : ''}
   <div><b>${stats.emails}</b><span>Correos enviados${stats.email_errors ? ` · <span class="bad-text">${stats.email_errors} fallidos</span>` : ''}</span></div>
 </div>
 ${usageAll ? adm.usageTable(usageAll) : ''}
@@ -248,7 +251,7 @@ ${bulkBar(certs, search)}
 <tbody>${certs.map((c) => `<tr>
   <td class="ck">${c.status === 'valid' ? `<input type="checkbox" form="dl" name="ids" value="${c.id}" data-bulk-item aria-label="Seleccionar ${esc(c.code)}">` : ''}</td>
   <td><a href="/v/${encodeURIComponent(c.code)}"><code>${esc(c.code)}</code></a></td>
-  <td>${esc(c.recipient_name)}<br><small class="muted">${esc(c.recipient_email)}</small></td>
+  <td>${esc(c.recipient_name)}<br><small class="muted">${c.recipient_email ? esc(c.recipient_email) : 'sin correo'}</small></td>
   <td>${esc(c.course)}<br><small class="muted">${esc(c.type)}</small></td>
   <td>${c.hours > 0 ? c.hours : '<span class="muted">—</span>'}</td>${isAdmin ? `<td>${esc(c.entity_name)}</td>` : ''}<td>${c.issued_at}</td>
   <td><span class="pill ${c.status === 'valid' ? 'ok' : 'bad'}">${c.status === 'valid' ? 'Vigente' : 'Revocado'}</span></td>
@@ -280,7 +283,7 @@ function adminIssue(entities, flash, results = [], signers = []) {
 <h1>Emitir diplomas y certificados</h1>
 ${flash ? `<p class="alert ${flash.ok ? 'ok' : 'bad'}">${esc(flash.msg)}</p>` : ''}
 ${results.length ? `<div class="panel"><h2>Emitidos</h2>${resultsDownload(results)}<ul>${results.map((r) => `<li><a href="/v/${encodeURIComponent(r.code)}"><code>${esc(r.code)}</code></a> — ${esc(r.recipient_name)} ${r.mail ? `<small class="muted">(${esc(r.mail)})</small>` : ''}</li>`).join('')}</ul></div>` : ''}
-<form class="form issue-form" method="post" action="/admin/emitir">
+<form class="form issue-form" method="post" action="/admin/emitir" data-autosave="emitir-${draftUser()}">
   <section class="panel step"><h2><span class="step-no">1</span> Datos del documento</h2>
   <div class="cols">
     <label>Entidad emisora<select name="entity_id" required ${entities.length === 1 ? 'data-single' : ''} data-entity-select>${entities.map((e) => `<option value="${e.id}" data-nf="${esc(e.default_name_font || '')}" data-lead="${esc(e.default_lead_text || '')}">${esc(e.name)}</option>`).join('')}</select></label>
@@ -314,17 +317,24 @@ ${results.length ? `<div class="panel"><h2>Emitidos</h2>${resultsDownload(result
   <div class="import-box" data-import>
     <div>
       <b>Carga masiva desde Excel o CSV</b>
-      <p class="muted tiny">Columnas «Nombre» y «Correo» (también acepta «Apellidos» por separado). Hasta 2000 filas.
+      <p class="muted tiny">Columna «Nombre» y, si quieres, «Correo» (también acepta «Apellidos» por separado). Hasta 2000 filas.
         Plantilla: <a href="/admin/plantilla.xlsx">Excel</a> · <a href="/admin/plantilla.csv">CSV</a></p>
     </div>
     <label class="btn">Subir lista<input type="file" accept=".xlsx,.csv,.txt" data-import-file hidden></label>
   </div>
   <div data-import-result hidden></div>
-  <label>Titulares — uno por línea o separados por <code>|</code>: <code>Nombre completo, correo</code> o solo <code>Nombre completo</code> <span class="muted" data-count></span>
+  <label><span>Titulares — uno por línea o separados por <code>|</code>: <code>Nombre completo, correo</code> o solo <code>Nombre completo</code> <span class="muted" data-count></span></span>
     <textarea name="recipients" rows="8" required placeholder="Ana Sofía Ramírez, ana@correo.com&#10;Luis Pérez, luis@correo.com" data-live="recipients"></textarea></label>
-  <label data-send-to hidden>Correo de envío <span class="muted tiny">· a este correo llegan los documentos de los titulares que pusiste solo con nombre</span>
-    <input type="email" name="send_to" placeholder="tucorreo@empresa.com"></label>
-  <label class="check"><input type="checkbox" name="send" value="1" checked> Enviar por correo al emitir (a cada titular o al correo de envío)</label>
+  <fieldset class="delivery" data-delivery>
+    <legend>Envío por correo</legend>
+    <div class="dl-opts">
+      <label class="dl-opt"><input type="radio" name="delivery" value="each" checked> <span><b>A cada titular</b><small>Un correo por persona, a su propio correo.</small></span></label>
+      <label class="dl-opt"><input type="radio" name="delivery" value="one"> <span><b>Todos juntos a un solo correo</b><small>Un único correo con todos los documentos (ZIP si son más de 10).</small></span></label>
+      <label class="dl-opt"><input type="radio" name="delivery" value="none"> <span><b>No enviar</b><small>Solo emitir; los descargas tú.</small></span></label>
+    </div>
+    <label data-send-to>Correo de envío <span class="muted tiny" data-send-hint>· opcional: aquí llegan los documentos de quienes pusiste solo con nombre</span>
+      <input type="email" name="send_to" placeholder="coordinacion@empresa.com" autocomplete="email"></label>
+  </fieldset>
   <button class="btn primary big" data-issue-btn>Emitir</button>
   </section>
 </form>` });
@@ -444,7 +454,7 @@ function clientsSection(entity, clients) {
 function adminEntities(entities, flash, signersByEntity = {}, clientsByEntity = {}, { isAdmin = true, plans = [], usageByEntity = {} } = {}) {
   const field = (e, name, label, attrs = '') =>
     `<label>${label}<input name="${name}" value="${esc(e ? e[name] ?? '' : '')}" ${attrs}></label>`;
-  const form = (e) => `<form class="form" method="post" enctype="multipart/form-data" action="${e ? `/admin/entidades/${e.id}` : '/admin/entidades'}">
+  const form = (e) => `<form class="form" method="post" enctype="multipart/form-data" action="${e ? `/admin/entidades/${e.id}` : '/admin/entidades'}" data-autosave="empresa-${e ? e.id : 'nueva'}-${draftUser()}">
     <div class="cols">${field(e, 'name', 'Nombre', 'required')}${field(e, 'prefix', 'Prefijo de folio', 'required maxlength="5" pattern="[A-Za-z0-9]+"')}</div>
     <div class="cols">${e ? '' : field(e, 'slug', 'Identificador (slug)', 'required pattern="[a-z0-9-]+"')}${field(e, 'legal_name', 'Razón social')}</div>
     <div class="cols">${field(e, 'website', 'Sitio web', 'placeholder="www.empresa.com"')}${field(e, 'contact_email', 'Correo de la entidad', 'type="email"')}</div>
@@ -470,4 +480,4 @@ ${isAdmin ? `<details class="panel"><summary><b>+ Registrar nueva empresa</b></s
 }
 
 module.exports = { leadField, setViewer, galleryFor, adminSignatures, signaturePreview, entityProfile, certificatePage, notFound, adminDashboard, adminIssue, adminEntities,
-  ...site, ...legal, ...adm.views };
+  ...site, ...legal, ...adm.views, ...require('./views-visits') };

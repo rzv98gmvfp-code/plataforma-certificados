@@ -7,7 +7,8 @@ const { hoursLabel, formatDate, certUrl, logoPath, hasLogo, SIGNATURE_FONTS, FON
 const { leadText, resolveTemplate, NAME_FONTS, nameFontKey, nameTop, footerLayout, sigScale } = require('./templates');
 
 async function qrPng(code, color = '#111111') {
-  return QRCode.toBuffer(certUrl(code), { width: 600, margin: 1, errorCorrectionLevel: 'M', color: { dark: color } });
+  // ?o=qr permite contar en el tablero cuántas consultas llegan por escanear el QR
+  return QRCode.toBuffer(`${certUrl(code)}?o=qr`, { width: 600, margin: 1, errorCorrectionLevel: 'M', color: { dark: color } });
 }
 
 const TITLE_FONTS = { sans: 'Helvetica-Bold', serif: 'Times-Bold', display: 'cinzel' };

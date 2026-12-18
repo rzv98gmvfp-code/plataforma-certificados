@@ -205,7 +205,7 @@ const q = {
   client: (id) => db.prepare('SELECT * FROM clients WHERE id = ?').get(id),
   // Cifras públicas del perfil: solo documentos vigentes, sin datos personales
   entityStats: (entityId) => db.prepare(`SELECT COUNT(*) AS documents, COALESCE(SUM(hours),0) AS hours,
-      COUNT(DISTINCT recipient_email) AS people, COUNT(DISTINCT course) AS programs
+      COUNT(DISTINCT lower(recipient_name) || '|' || recipient_email) AS people, COUNT(DISTINCT course) AS programs
       FROM certificates WHERE entity_id = ? AND status = 'valid'`).get(entityId),
   entityPrograms: (entityId) => db.prepare(`SELECT course, MAX(hours) AS hours, COUNT(*) AS documents
       FROM certificates WHERE entity_id = ? AND status = 'valid' GROUP BY course ORDER BY documents DESC, course LIMIT 12`).all(entityId),
@@ -456,6 +456,7 @@ const setDefaultLeadText = (entityId, t) => db.prepare('UPDATE entities SET defa
 const setDefaultNameFont = (entityId, f) => db.prepare('UPDATE entities SET default_name_font = ? WHERE id = ?').run(f || null, entityId);
 function deleteCertificate(id) {
   db.prepare('DELETE FROM email_log WHERE certificate_id = ?').run(id);
+  db.prepare('DELETE FROM visits WHERE cert_id = ?').run(id);
   db.prepare('DELETE FROM certificates WHERE id = ?').run(id);
 }
 // Firmar de nuevo todos los documentos de una entidad cuando cambia su identificador (slug)
@@ -511,6 +512,66 @@ function seed() {
 }
 seed();
 
-module.exports = { SESSION_KEY, getSettings, saveSettings, hashPassword, checkPassword, saveUser, deleteUser, touchLogin, savePlan, deletePlan, usage,
+/* ---------- Consultas de documentos (quién abre, descarga o valida) ----------
+   No se guarda la IP ni datos de la persona: solo una huella anónima que cambia cada día,
+   para contar visitantes únicos sin poder identificarlos. */
+db.exec(`CREATE TABLE IF NOT EXISTS visits (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  cert_id INTEGER, entity_id INTEGER, code TEXT,
+  kind TEXT NOT NULL,      -- view = página de validación, pdf = descarga, api = validación por API, notfound = folio inexistente
+  source TEXT NOT NULL,    -- qr, mail, linkedin, buscador, redes, sitio, otro, directo
+  visitor TEXT,
+  at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS visits_at ON visits(at);
+CREATE INDEX IF NOT EXISTS visits_entity ON visits(entity_id, at);`);
+
+function logVisit({ cert_id = null, entity_id = null, code = null, kind, source, visitor }) {
+  db.prepare('INSERT INTO visits (cert_id, entity_id, code, kind, source, visitor) VALUES (?,?,?,?,?,?)')
+    .run(cert_id, entity_id, code ? String(code).slice(0, 40) : null, kind, source, visitor || null);
+}
+
+const visitCount = (entityId, days) => db.prepare(`SELECT COUNT(*) AS n FROM visits WHERE kind = 'view' AND at >= datetime('now', ?)
+  ${entityId ? 'AND entity_id = ' + Number(entityId) : ''}`).get(`-${Number(days)} days`).n;
+
+// Cifras del tablero: últimos `days` días (y el periodo anterior para comparar). Horario de Ciudad de México (UTC-6).
+function visitStats(entityId, days) {
+  const LOCAL = "datetime(v.at, '-6 hours')";
+  const ent = entityId ? 'AND v.entity_id = ' + Number(entityId) : '';
+  const since = `-${Number(days)} days`, before = `-${Number(days) * 2} days`;
+  const one = (sql, ...a) => db.prepare(sql).get(...a);
+  const all = (sql, ...a) => db.prepare(sql).all(...a);
+  const totals = one(`SELECT
+      SUM(kind = 'view') AS views, COUNT(DISTINCT CASE WHEN kind = 'view' THEN visitor END) AS visitors,
+      SUM(kind = 'pdf') AS pdfs, SUM(kind = 'api') AS api, SUM(kind = 'notfound') AS notfound,
+      COUNT(DISTINCT CASE WHEN kind IN ('view','pdf') THEN cert_id END) AS docs,
+      SUM(kind = 'view' AND source = 'qr') AS qr
+    FROM visits v WHERE v.at >= datetime('now', ?) ${ent}`, since);
+  const prev = one(`SELECT SUM(kind = 'view') AS views FROM visits v
+    WHERE v.at >= datetime('now', ?) AND v.at < datetime('now', ?) ${ent}`, before, since);
+  const daily = all(`SELECT date(${LOCAL}) AS d, SUM(kind = 'view') AS views, COUNT(DISTINCT CASE WHEN kind = 'view' THEN visitor END) AS visitors,
+      SUM(kind = 'pdf') AS pdfs
+    FROM visits v WHERE v.at >= datetime('now', ?) ${ent} GROUP BY d ORDER BY d`, since);
+  const sources = all(`SELECT source, COUNT(*) AS n FROM visits v
+    WHERE kind = 'view' AND v.at >= datetime('now', ?) ${ent} GROUP BY source ORDER BY n DESC`, since);
+  const top = all(`SELECT c.id, c.code, c.recipient_name, c.course, c.type, e.name AS entity_name,
+      SUM(v.kind = 'view') AS views, SUM(v.kind = 'pdf') AS pdfs, MAX(v.at) AS last
+    FROM visits v JOIN certificates c ON c.id = v.cert_id JOIN entities e ON e.id = c.entity_id
+    WHERE v.kind IN ('view','pdf') AND v.at >= datetime('now', ?) ${ent}
+    GROUP BY c.id ORDER BY views DESC, pdfs DESC, last DESC LIMIT 10`, since);
+  const byEntity = entityId ? [] : all(`SELECT e.id, e.name, SUM(v.kind = 'view') AS views, SUM(v.kind = 'pdf') AS pdfs,
+      COUNT(DISTINCT v.cert_id) AS docs
+    FROM visits v JOIN entities e ON e.id = v.entity_id
+    WHERE v.kind IN ('view','pdf') AND v.at >= datetime('now', ?) GROUP BY e.id ORDER BY views DESC`, since);
+  const recent = all(`SELECT ${LOCAL} AS at, v.kind, v.source, v.code, c.recipient_name, c.id AS cert_id
+    FROM visits v LEFT JOIN certificates c ON c.id = v.cert_id
+    WHERE v.kind != 'notfound' ${ent} ORDER BY v.at DESC, v.id DESC LIMIT 10`);
+  const missing = entityId ? [] : all(`SELECT v.code, COUNT(*) AS n, MAX(${LOCAL}) AS last FROM visits v
+    WHERE kind = 'notfound' AND v.at >= datetime('now', ?) GROUP BY v.code ORDER BY last DESC LIMIT 10`, since);
+  const today = one(`SELECT date('now', '-6 hours') AS d`).d;
+  return { days, totals, prev, daily, sources, top, byEntity, recent, missing, today };
+}
+
+module.exports = { logVisit, visitStats, visitCount, SESSION_KEY, getSettings, saveSettings, hashPassword, checkPassword, saveUser, deleteUser, touchLogin, savePlan, deletePlan, usage,
   saveLead, setLeadStatus, deleteLead, updateCertificate, deleteCertificate, setDefaultTemplate, setDefaultNameFont, setDefaultLeadText, resignEntity,
   db, q, createEntity, updateEntity, saveClient, deleteClient, saveSigner, signersFor, issueCertificate, setStatus, logEmail, verifySignature, LOGO_DIR, DATA_DIR };

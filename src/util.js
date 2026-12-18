@@ -91,7 +91,7 @@ function shareLinks(cert, entity) {
   else addToProfile.searchParams.set('organizationName', entity.name);
   addToProfile.searchParams.set('issueYear', year);
   addToProfile.searchParams.set('issueMonth', month);
-  addToProfile.searchParams.set('certUrl', url);
+  addToProfile.searchParams.set('certUrl', `${url}?o=li`); // ?o=li: el tablero cuenta las visitas desde LinkedIn
   addToProfile.searchParams.set('certId', cert.code);
   return {
     url, text,

@@ -56,17 +56,27 @@ if (importBox) {
   const recount = () => {
     const items = area.value.split(/\n|\|/).filter((l) => l.trim());
     const n = items.length;
-    // El correo de envío solo aparece (y se pide) si hay titulares escritos sin correo
+    // Correo de envío: siempre visible; obligatorio si va todo junto o si hay titulares sin correo que se van a enviar
     const sendTo = document.querySelector('[data-send-to]');
     if (sendTo) {
-      const need = items.some((l) => !l.includes('@'));
-      sendTo.hidden = !need;
-      sendTo.querySelector('input').required = need;
+      const mode = (document.querySelector('[name=delivery]:checked') || {}).value || 'each';
+      const noMail = items.filter((l) => !l.includes('@')).length;
+      const input = sendTo.querySelector('input');
+      const hint = sendTo.querySelector('[data-send-hint]');
+      input.required = mode === 'one' || (mode === 'each' && noMail > 0);
+      sendTo.hidden = mode === 'none';
+      hint.textContent = mode === 'one'
+        ? `· obligatorio: aquí llegan ${n > 1 ? `los ${n} documentos` : 'los documentos'} en un solo correo`
+        : noMail ? `· obligatorio: aquí llegan los documentos de ${noMail} titular(es) que pusiste solo con nombre`
+          : '· opcional: aquí llegan los documentos de quienes pusiste solo con nombre';
+      document.querySelectorAll('.dl-opt').forEach((o) => o.classList.toggle('on', o.querySelector('input').checked));
     }
     count.textContent = n ? `(${n})` : '';
     btn.textContent = n > 1 ? `Emitir ${n} documentos` : 'Emitir';
   };
-  area.addEventListener('input', recount); recount();
+  area.addEventListener('input', recount);
+  document.querySelectorAll('[name=delivery]').forEach((r) => r.addEventListener('change', recount));
+  recount();
   fileInput.addEventListener('change', async () => {
     const f = fileInput.files[0]; if (!f) return;
     out.hidden = false; out.className = 'import-result'; out.textContent = `Leyendo ${f.name}…`;
@@ -78,12 +88,12 @@ if (importBox) {
       const { people, errors } = data;
       if (people.length) {
         const existing = area.value.trim();
-        area.value = (existing ? existing + '\n' : '') + people.map((p) => `${p.name}, ${p.email}`).join('\n');
-        recount();
+        area.value = (existing ? existing + '\n' : '') + people.map((p) => (p.email ? `${p.name}, ${p.email}` : p.name)).join('\n');
+        area.dispatchEvent(new Event('input', { bubbles: true })); // cuenta, vista previa y guardado del avance
       }
       out.innerHTML = `<b>${people.length} titular(es) listos</b> de ${esc(f.name)}${errors.length ? ` · <span class="bad-text">${errors.length} fila(s) con problemas</span>` : ''}.
         ${people.length ? 'Se agregaron a la lista de abajo; revísala antes de emitir.' : ''}
-        ${people.length ? `<table><thead><tr><th>Nombre</th><th>Correo</th></tr></thead><tbody>${people.slice(0, 8).map((p) => `<tr><td>${esc(p.name)}</td><td>${esc(p.email)}</td></tr>`).join('')}${people.length > 8 ? `<tr><td colspan=2 class="muted">… y ${people.length - 8} más</td></tr>` : ''}</tbody></table>` : ''}
+        ${people.length ? `<table><thead><tr><th>Nombre</th><th>Correo</th></tr></thead><tbody>${people.slice(0, 8).map((p) => `<tr><td>${esc(p.name)}</td><td>${p.email ? esc(p.email) : '<span class="muted">sin correo</span>'}</td></tr>`).join('')}${people.length > 8 ? `<tr><td colspan=2 class="muted">… y ${people.length - 8} más</td></tr>` : ''}</tbody></table>` : ''}
         ${errors.length ? `<ul class="errs">${errors.slice(0, 15).map((e) => `<li>${e.row ? `Fila ${e.row}: ` : ''}${esc(e.reason)}${e.text ? ` — <span class="muted">${esc(e.text)}</span>` : ''}</li>`).join('')}${errors.length > 15 ? `<li>… y ${errors.length - 15} más</li>` : ''}</ul>` : ''}`;
     } catch (e) {
       out.innerHTML = `<span class="bad-text">${esc(e.message || 'No se pudo leer el archivo')}</span>`;
@@ -171,10 +181,11 @@ document.querySelectorAll('[data-tpl-picker]').forEach((picker) => {
   form.querySelectorAll('[data-live]').forEach((el) => el.addEventListener('input', () => fill(preview && preview.querySelector('.cert'))));
   // Al cambiar de empresa se pide su galería (logo, colores y firmas propias)
   const sel = form.querySelector('[data-entity-select]');
-  if (sel) sel.addEventListener('change', async () => {
+  if (sel) sel.addEventListener('change', () => {
     const cur = gallery.querySelector('input[name=template]:checked');
-    const r = await fetch(`/admin/plantillas?entity=${sel.value}&sel=${cur ? cur.value : ''}`);
-    if (r.ok) { gallery.innerHTML = await r.text(); bind(); }
+    // La promesa queda en el formulario: el guardado automático espera a la galería antes de restaurar la plantilla
+    form._galleryLoad = fetch(`/admin/plantillas?entity=${sel.value}&sel=${cur ? cur.value : ''}`)
+      .then(async (r) => { if (r.ok) { gallery.innerHTML = await r.text(); bind(); } }).catch(() => {});
   });
 });
 
@@ -374,3 +385,115 @@ document.querySelectorAll('[data-sigset]').forEach((set) => {
   });
   document.querySelector('[data-namefont-form]')?.addEventListener('change', () => update(active));
 })();
+
+// Guardado automático del avance: cada formulario con data-autosave se guarda en este navegador mientras escribes.
+// Si sales a otra página (o el envío falla), al volver se recupera. Se borra cuando el envío sale bien.
+(() => {
+  const PREFIX = 'certiaval-borrador:';
+  const SENT = 'certiaval-enviado';
+  // Al salir de la sesión se borran todos los borradores (computadoras compartidas)
+  document.querySelectorAll('form[action="/salir"]').forEach((f) => f.addEventListener('submit', () => {
+    Object.keys(localStorage).filter((k) => k.startsWith(PREFIX)).forEach((k) => localStorage.removeItem(k));
+  }));
+  const sent = sessionStorage.getItem(SENT);
+  sessionStorage.removeItem(SENT);
+  const hhmm = (t) => new Date(t).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  document.querySelectorAll('form[data-autosave]').forEach((form) => {
+    const key = PREFIX + form.dataset.autosave;
+    // Envío correcto (la página muestra el aviso verde): el borrador ya no hace falta
+    if (sent === key && document.querySelector('.alert.ok')) localStorage.removeItem(key);
+    const skip = (el) => !el.name || ['file', 'password', 'hidden', 'submit', 'button', 'reset'].includes(el.type) || el.disabled;
+    const fields = () => [...form.elements].filter((el) => !skip(el));
+    const snapshot = () => {
+      const d = {};
+      for (const el of fields()) {
+        if (el.type === 'checkbox' || el.type === 'radio') { d[el.name] = d[el.name] || []; if (el.checked) d[el.name].push(el.value); }
+        else if (el.tagName === 'SELECT' && el.multiple) d[el.name] = [...el.selectedOptions].map((o) => o.value);
+        else d[el.name] = el.value;
+      }
+      return JSON.stringify(d);
+    };
+    const initial = snapshot(); // lo que trae la página: si no cambia nada, no hay nada que guardar
+    const status = document.createElement('p');
+    status.className = 'draft-status tiny muted'; status.setAttribute('aria-live', 'polite');
+    const submit = form.querySelector('button.primary, button:not([type=button]):not(.link)');
+    if (submit) submit.insertAdjacentElement('beforebegin', status);
+    let timer = null;
+    const save = () => {
+      clearTimeout(timer); timer = null;
+      const data = snapshot();
+      if (data === initial) { localStorage.removeItem(key); status.textContent = ''; return; }
+      try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), path: location.pathname, data })); status.textContent = `✓ Avance guardado en este navegador · ${hhmm(Date.now())}`; }
+      catch { status.textContent = ''; }
+    };
+    const later = () => { clearTimeout(timer); timer = setTimeout(save, 500); };
+    form.addEventListener('input', later);
+    form.addEventListener('change', later);
+    window.addEventListener('pagehide', () => { if (timer) save(); });
+    form.addEventListener('submit', () => { if (timer) save(); sessionStorage.setItem(SENT, key); });
+
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(key) || 'null'); } catch { saved = null; }
+    if (!saved || !saved.data || saved.data === initial) return;
+    if (Date.now() - saved.at > 30 * 864e5) { localStorage.removeItem(key); return; } // más de 30 días: se descarta
+    const data = JSON.parse(saved.data);
+    const fire = (el, type) => el.dispatchEvent(new Event(type, { bubbles: true }));
+    const setField = (el) => {
+      if (!(el.name in data)) return;
+      const v = data[el.name];
+      if (el.type === 'checkbox' || el.type === 'radio') {
+        const on = Array.isArray(v) && v.includes(el.value);
+        if (el.checked !== on) { el.checked = on; if (on || el.type === 'checkbox') fire(el, 'change'); }
+      } else if (el.tagName === 'SELECT' && el.multiple) {
+        [...el.options].forEach((o) => (o.selected = v.includes(o.value))); fire(el, 'change');
+      } else if (el.value !== v) {
+        el.value = v; fire(el, 'input'); if (el.tagName === 'SELECT') fire(el, 'change');
+      }
+    };
+    (async () => {
+      // Primero la empresa (cambia firmantes, galería y textos por defecto); después todo lo demás
+      const ent = form.querySelector('[data-entity-select]');
+      if (ent && data.entity_id && ent.value !== data.entity_id && [...ent.options].some((o) => o.value === data.entity_id)) {
+        ent.value = data.entity_id; fire(ent, 'change');
+        await (form._galleryLoad || Promise.resolve());
+      }
+      const rest = fields().filter((el) => el !== ent);
+      const turnsOff = (el) => (el.type === 'checkbox' || el.type === 'radio') && el.checked && el.name in data && !data[el.name].includes(el.value);
+      rest.filter(turnsOff).forEach(setField); // primero se desmarca (evita el aviso de «máximo 2 firmas»)
+      rest.forEach(setField);
+      if (data.name_font && data.name_font[0]) form.querySelector('.nf-details')?.setAttribute('open', '');
+      initialBanner();
+      save();
+    })();
+    function initialBanner() {
+      const bar = document.createElement('div');
+      bar.className = 'draft-bar';
+      bar.innerHTML = `<span>↺ Recuperamos tu avance sin enviar (${hhmm(saved.at)}).</span> <button type="button" class="link">Empezar de cero</button>`;
+      bar.querySelector('button').addEventListener('click', () => { localStorage.removeItem(key); location.reload(); });
+      form.insertAdjacentElement('afterbegin', bar);
+    }
+  });
+})();
+
+// Tablero de consultas: detalle de cada barra al pasar el cursor (o tocar en el celular)
+document.querySelectorAll('[data-vchart]').forEach((wrap) => {
+  const tip = wrap.querySelector('.vtip');
+  const svg = wrap.querySelector('svg');
+  const show = (hit) => {
+    wrap.querySelectorAll('.hit.on').forEach((h) => h.classList.remove('on'));
+    if (!hit) { tip.hidden = true; return; }
+    hit.classList.add('on');
+    const [title, ...lines] = hit.dataset.tip.split('|');
+    tip.innerHTML = '';
+    const b = document.createElement('b'); b.textContent = title; tip.appendChild(b);
+    lines.forEach((l) => { const s = document.createElement('span'); s.textContent = l; tip.appendChild(s); tip.appendChild(document.createElement('br')); });
+    tip.hidden = false;
+    const r = hit.getBoundingClientRect(), w = wrap.getBoundingClientRect();
+    const half = tip.offsetWidth / 2;
+    tip.style.left = `${Math.min(Math.max(r.left - w.left + r.width / 2, half), w.width - half)}px`;
+    tip.style.top = `${Math.max(r.top - w.top, tip.offsetHeight + 8)}px`;
+  };
+  svg.addEventListener('pointerover', (e) => show(e.target.closest('.hit')));
+  svg.addEventListener('pointerleave', () => show(null));
+  svg.addEventListener('click', (e) => show(e.target.closest('.hit')));
+});

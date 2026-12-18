@@ -119,3 +119,27 @@ Formatos:
 - **Un solo PDF:** una página por documento, listo para imprimir.
 
 Al terminar una emisión aparece el mismo botón para bajar el lote recién emitido. Solo se incluyen documentos vigentes con firma digital correcta; cada cuenta de empresa solo puede bajar los suyos. Límite: 500 documentos por descarga (`POST /admin/descargar`).
+
+## Envío por correo y avance guardado
+
+En **Emitir**, paso 3, el bloque «Envío por correo» ofrece tres opciones:
+
+- **A cada titular**: un correo por persona. Quien va solo con nombre recibe el suyo en el «Correo de envío».
+- **Todos juntos a un solo correo**: un único correo al «Correo de envío» con todos los documentos. Hasta 10 van como PDF sueltos; más, en un ZIP. Si el ZIP pasa de 18 MB, solo van los enlaces.
+- **No enviar**: solo se emiten; se descargan desde el panel.
+
+Los titulares pueden ir solo con nombre, también en la carga desde Excel (la columna «Correo» es opcional).
+
+Los formularios del panel (Emitir, Corregir, empresa, planes, ajustes y usuario nuevo) guardan el avance en el navegador mientras se escribe. Si sales a otra página o el envío falla, al volver se recupera, con la opción «Empezar de cero». El borrador se borra al guardar con éxito, al cerrar sesión o a los 30 días.
+
+## Tablero de consultas
+
+`/admin/consultas` (menú «Consultas») muestra:
+
+- Cuántas veces se abre la validación de los documentos, cuántas personas distintas la abren (aproximado) y cuántos PDF se descargan.
+- Cómo llegan: QR, LinkedIn, correo, buscador, etc.
+- Los documentos más consultados, las últimas consultas y los folios buscados que no existen.
+
+El administrador ve todas las empresas o filtra una; cada empresa ve solo las suyas.
+
+No se cuentan las visitas con sesión iniciada ni las de robots. No se guarda la IP: solo una huella anónima que cambia cada día. Para distinguir el origen, el QR apunta a `/v/FOLIO?o=qr`, el botón del correo a `?o=mail` y LinkedIn a `?o=li`.

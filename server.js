@@ -12,7 +12,7 @@ const { q, createEntity, updateEntity, saveClient, deleteClient, saveSigner, iss
 const A = require('./src/auth');
 const { renderPdf, renderPdfMany, qrPng } = require('./src/pdf');
 const { ZipWriter } = require('./src/zip');
-const { sendCertificate, sendNotice, smtpReady } = require('./src/mailer');
+const { sendCertificate, sendBundle, sendNotice, smtpReady } = require('./src/mailer');
 const { BASE_URL, SIGNATURE_FONTS, SIGNATURE_COLORS } = require('./src/util');
 const V = require('./src/views');
 const { parseList, TEMPLATE_CSV, MAX_ROWS } = require('./src/importer');
@@ -96,9 +96,34 @@ app.get('/verificar', (req, res) => {
   res.redirect(`/v/${encodeURIComponent(code)}`);
 });
 
+/* Consultas: se cuenta quién abre, descarga o valida un documento. No cuenta a quien tiene sesión iniciada
+   (el equipo revisando sus propios documentos) ni a robots. La IP no se guarda: solo una huella diaria anónima. */
+const BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegram|discord|skype|embedly|headless|curl|wget|python|axios|node-fetch|go-http|monitor|uptime|lighthouse/i;
+function visitSource(req) {
+  const o = String(req.query.o || '');
+  if (['qr', 'mail', 'li'].includes(o)) return o === 'li' ? 'linkedin' : o;
+  let host = '';
+  try { host = new URL(req.get('referer') || '').host.toLowerCase(); } catch { /* sin referencia */ }
+  if (!host) return 'directo';
+  if (host === req.get('host')) return 'sitio';
+  if (/linkedin|lnkd/.test(host)) return 'linkedin';
+  if (/google|bing|duckduckgo|yahoo|ecosia|brave/.test(host)) return 'buscador';
+  if (/facebook|fb\.|instagram|whatsapp|wa\.me|t\.co$|twitter|x\.com|telegram/.test(host)) return 'redes';
+  if (/mail|outlook|live\.com/.test(host)) return 'mail';
+  return 'otro';
+}
+function trackVisit(req, kind, cert = null, code = null) {
+  try {
+    if (req.user || req.method !== 'GET' || BOT_UA.test(req.get('user-agent') || '')) return;
+    const day = new Date().toISOString().slice(0, 10);
+    const visitor = crypto.createHash('sha256').update(`${process.env.CERT_SECRET || ''}|${day}|${req.ip}|${req.get('user-agent') || ''}`).digest('hex').slice(0, 16);
+    D.logVisit({ cert_id: cert ? cert.id : null, entity_id: cert ? cert.entity_id : null, code: cert ? cert.code : code, kind, source: visitSource(req), visitor });
+  } catch (e) { console.error('No se registró la consulta', e.message); }
+}
+
 function loadCert(req, res, next) {
   const cert = q.certByCode(normCode(req.params.code));
-  if (!cert) return res.status(404).send(V.notFound(req.params.code));
+  if (!cert) { if (!req.path.endsWith('qr.png')) trackVisit(req, 'notfound', null, normCode(req.params.code)); return res.status(404).send(V.notFound(req.params.code)); }
   req.cert = cert;
   req.entity = q.entity(cert.entity_id);
   req.valid = cert.status === 'valid' && req.entity.active && verifySignature(cert, req.entity);
@@ -106,6 +131,7 @@ function loadCert(req, res, next) {
 }
 
 app.get('/v/:code', loadCert, (req, res) => {
+  trackVisit(req, 'view', req.cert);
   res.send(V.certificatePage(req.cert, req.entity, {
     signatureOk: verifySignature(req.cert, req.entity), flash: flashFrom(req), smtpReady,
   }));
@@ -117,6 +143,7 @@ app.get('/v/:code/qr.png', loadCert, async (req, res) => {
 
 app.get('/v/:code/pdf', loadCert, async (req, res) => {
   if (!req.valid) return res.status(410).send(V.notFound(req.cert.code));
+  trackVisit(req, 'pdf', req.cert);
   const pdf = await renderPdf(req.cert, req.entity);
   const name = `${req.cert.type}-${req.cert.code}.pdf`;
   res.type('pdf').set('Content-Disposition', `${req.query.ver ? 'inline' : 'attachment'}; filename="${name}"`).send(pdf);
@@ -149,7 +176,8 @@ app.post('/v/:code/enviar', loadCert, async (req, res) => {
 // API JSON para integraciones (p. ej. otra plataforma que quiera validar un folio)
 app.get('/api/verificar/:code', (req, res) => {
   const cert = q.certByCode(normCode(req.params.code));
-  if (!cert) return res.status(404).json({ found: false });
+  if (!cert) { trackVisit(req, 'notfound', null, normCode(req.params.code)); return res.status(404).json({ found: false }); }
+  trackVisit(req, 'api', cert);
   const entity = q.entity(cert.entity_id);
   const signatureOk = verifySignature(cert, entity);
   res.json({
@@ -192,7 +220,17 @@ app.get('/admin', (req, res) => {
     stats: q.stats(own ? own.id : null), certs: own ? q.certsFor(own.id, search) : q.certs(search), search, flash: flashFrom(req),
     usage: own ? D.usage(own) : null, entity: own, newLeads: req.isAdmin ? q.newLeads() : 0,
     usageAll: req.isAdmin ? q.entities().map((e) => ({ e, u: D.usage(e) })) : null,
+    visits30: D.visitCount(own ? own.id : null, 30),
   }));
+});
+
+// Tablero de consultas: el administrador ve todas (o filtra por empresa); una empresa, solo las suyas
+app.get('/admin/consultas', (req, res) => {
+  const days = [7, 30, 90, 365].includes(Number(req.query.dias)) ? Number(req.query.dias) : 30;
+  let entityId = req.isAdmin ? Number(req.query.entidad) || null : req.user.entity_id;
+  if (entityId && !q.entity(entityId)) entityId = null;
+  res.send(V.adminVisits({ stats: D.visitStats(entityId, days), days, entities: req.isAdmin ? q.entities() : [], entityId,
+    isAdmin: req.isAdmin, entity: entityId ? q.entity(entityId) : null }));
 });
 
 // Exportar documentos a CSV (Excel lo abre directamente)
@@ -299,12 +337,14 @@ app.post('/admin/emitir', async (req, res) => {
   if (!entity || !entity.active || !canEntity(req, entity.id)) return fail('Entidad no válida.');
   if (!b.course) return fail('El programa es obligatorio.');
   if (hoursRaw && !(hours >= 1 && hours <= 5000)) return fail('Las horas deben ser un número entre 1 y 5000, o déjalas vacías.');
-  // Un titular por línea o separados por «|». Cada uno puede traer su correo («Nombre, correo»)
-  // o solo el nombre: en ese caso se usa el «Correo de envío» que se indique en el formulario.
+  // Un titular por línea o separados por «|». Cada uno puede traer su correo («Nombre, correo») o solo el nombre.
+  // Envío: each = un correo a cada titular; one = todos juntos en UN correo al «Correo de envío»; none = no enviar.
+  const delivery = ['each', 'one', 'none'].includes(b.delivery) ? b.delivery : (b.send ? 'each' : 'none');
   const lines = String(b.recipients || '').split(/\r?\n|\|/).map((l) => l.trim()).filter(Boolean);
   const sendTo = String(b.send_to || '').trim().toLowerCase();
   const EMAIL = /^[^\s,;@]+@[^\s,;@]+\.[^\s,;@]+$/;
   if (sendTo && !EMAIL.test(sendTo)) return fail(`El correo de envío «${sendTo}» no es válido.`);
+  if (delivery === 'one' && !sendTo) return fail('Elegiste enviar todos los documentos juntos: escribe el «Correo de envío».');
   const people = [], bad = [], noEmail = [];
   const seen = new Set();
   for (const l of lines) {
@@ -313,16 +353,16 @@ app.post('/admin/emitir', async (req, res) => {
     if (m) { name = m[1].trim(); email = m[2].toLowerCase(); }
     else if (!l.includes('@') && /\p{L}/u.test(l)) {
       name = l.replace(/[,;\t]+$/, '').trim();
-      if (!sendTo) { noEmail.push(name); continue; }
-      email = sendTo;
+      email = sendTo; // sin correo propio: el de envío (o vacío si no se envía nada)
+      if (!email && delivery === 'each') { noEmail.push(name); continue; }
     } else { bad.push(l); continue; }
-    // Con un correo propio no se repite el correo; con el correo de envío compartido, no se repite el nombre
-    const key = email === sendTo && !m ? `n:${name.toLowerCase()}` : `e:${email}`;
+    // Con un correo propio no se repite el correo; sin él (o con el compartido), no se repite el nombre
+    const key = m ? `e:${email}` : `n:${name.toLowerCase()}`;
     if (seen.has(key)) { bad.push(`${l} (${key.startsWith('n:') ? 'nombre' : 'correo'} repetido)`); continue; }
     seen.add(key); people.push({ name, email });
   }
   if (noEmail.length) {
-    return fail(`${noEmail.length} titular(es) no tienen correo. Escribe un «Correo de envío» para mandarles sus documentos ahí, o usa el formato "Nombre, correo".`);
+    return fail(`${noEmail.length} titular(es) no tienen correo. Escribe un «Correo de envío», elige «Todos juntos a un solo correo» o «No enviar», o usa el formato "Nombre, correo".`);
   }
   if (bad.length || !people.length) {
     return fail(bad.length ? `Revisa ${bad.length} titular(es) (formato "Nombre" o "Nombre, correo"): ${bad.slice(0, 10).join(' | ')}${bad.length > 10 ? ' …' : ''}` : 'Agrega al menos un titular.');
@@ -345,9 +385,13 @@ app.post('/admin/emitir', async (req, res) => {
   if (b.name_font !== undefined) D.setDefaultNameFont(entity.id, name_font); // y la misma letra para el nombre
   if (b.lead_text !== undefined) D.setDefaultLeadText(entity.id, lead_text); // y el mismo texto antes del programa
   // Los correos salen en segundo plano para que una lista grande no deje la página esperando
-  if (b.send) queueEmails(results.map((c) => c.id));
-  const msg = `Se emitieron ${results.length} documento(s).` + (b.send ? ' Los correos se están enviando en segundo plano; el avance se ve en el panel.' : '');
-  res.send(issueView(req, { ok: true, msg }, results.map((c) => ({ ...c, mail: b.send ? 'correo en cola' : '' }))));
+  if (delivery === 'each') queueEmails(results.map((c) => c.id));
+  if (delivery === 'one') {
+    sendBundle(results, entity, sendTo).catch((e) => { console.error('Correo agrupado fallido', e.message); results.forEach((c) => logEmail(c.id, sendTo, 'error')); });
+  }
+  const msg = `Se emitieron ${results.length} documento(s).` + (delivery === 'each' ? ' Los correos se están enviando en segundo plano; el avance se ve en el panel.'
+    : delivery === 'one' ? ` Todos van juntos en un solo correo a ${sendTo}.` : ' No se enviaron por correo: puedes descargarlos aquí abajo.');
+  res.send(issueView(req, { ok: true, msg, issued: true }, results.map((c) => ({ ...c, mail: delivery === 'each' ? 'correo en cola' : '' }))));
 });
 
 // Cola de envío: un correo a la vez, con una pausa corta para no saturar el SMTP
@@ -394,6 +438,7 @@ app.post('/admin/certificados/:id/reactivar', loadOwnCert, (req, res) => {
 app.post('/admin/certificados/:id/enviar', loadOwnCert, async (req, res) => {
   const cert = req.cert;
   if (cert.status !== 'valid') return res.redirect(withMsg('/admin', false, 'No se puede enviar.'));
+  if (!cert.recipient_email) return res.redirect(withMsg(`/admin/certificados/${cert.id}`, false, 'Este documento no tiene correo. Agrégalo aquí y luego envíalo.'));
   try {
     const r = await sendCertificate(cert, q.entity(cert.entity_id), cert.recipient_email);
     res.redirect(withMsg('/admin', true, r.mode === 'demo' ? `Modo demo: correo guardado en data/outbox (${cert.recipient_email}).` : `Enviado a ${cert.recipient_email}.`));
@@ -410,7 +455,8 @@ app.post('/admin/certificados/:id', loadOwnCert, (req, res) => {
   const hoursRaw = String(b.hours || '').trim();
   const hours = hoursRaw ? parseInt(hoursRaw, 10) : 0;
   if (!String(b.recipient_name || '').trim() || !String(b.course || '').trim()) return res.redirect(withMsg(back, false, 'Nombre y programa son obligatorios.'));
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(b.recipient_email || '').trim())) return res.redirect(withMsg(back, false, 'Correo no válido.'));
+  const mail = String(b.recipient_email || '').trim();
+  if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return res.redirect(withMsg(back, false, 'Correo no válido.'));
   if (hoursRaw && !(hours >= 1 && hours <= 5000)) return res.redirect(withMsg(back, false, 'Horas entre 1 y 5000, o vacío.'));
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.issued_at || ''))) return res.redirect(withMsg(back, false, 'Fecha no válida.'));
   D.updateCertificate(req.cert.id, { type: ['Diploma', 'Certificado', 'Constancia'].includes(b.type) ? b.type : req.cert.type,

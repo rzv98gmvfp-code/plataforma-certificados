@@ -585,3 +585,47 @@ table.docs tr.sel td { background:#f5f3ff; }
 .nf-details { margin:12px 0 6px; border:1px solid var(--line); border-radius:12px; padding:10px 14px; background:#fff; }
 .nf-details summary { cursor:pointer; }
 @media (max-width:700px){ .nf-grid { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+
+/* Emitir: cómo se envían los documentos por correo */
+.delivery { border:1px solid var(--line); border-radius:12px; padding:12px 14px 4px; margin:14px 0; }
+.delivery legend { font-weight:700; padding:0 6px; }
+.dl-opts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-bottom:10px; }
+.form label.dl-opt, .dl-opt { display:flex; gap:8px; align-items:flex-start; border:1px solid var(--line); border-radius:10px; padding:10px; cursor:pointer; background:#fff; margin:0; font-weight:400; }
+.dl-opt input { margin-top:3px; flex:none; width:auto; }
+.dl-opt b { display:block; font-size:14px; } .dl-opt small { display:block; color:var(--muted); font-size:12px; line-height:1.35; }
+.dl-opt.on { border-color:#4f46e5; box-shadow:0 0 0 2px rgba(79,70,229,.15); background:#f7f7ff; }
+@media (max-width:640px) { .dl-opts { grid-template-columns:minmax(0,1fr); } }
+
+/* Guardado automático del avance */
+.draft-bar { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; justify-content:space-between; background:#fff8e6; border:1px solid #f1d48a; color:#6b4e00; border-radius:10px; padding:10px 14px; margin:0 0 14px; font-size:14px; }
+.draft-status { margin:6px 0; min-height:1.2em; }
+
+/* Tablero de consultas */
+.stats .stat-link { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 16px; display:flex; flex-direction:column; color:var(--ink); text-decoration:none; }
+.stats .stat-link:hover { border-color:#4f46e5; }
+.stats .stat-link b { font-size:26px; } .stats .stat-link span { color:#4f46e5; font-size:13px; font-weight:600; }
+.vfilters { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; margin:12px 0; }
+.vfilters .chips { padding:0; } .vfilters select { width:auto; min-width:200px; margin:0; }
+.vstats small { font-size:12px; margin-top:4px; } .vstats .up { color:var(--ok); } .vstats .down { color:var(--bad); }
+.vchart-wrap { position:relative; }
+.vchart { width:100%; height:auto; display:block; overflow:visible; }
+.vchart .grid { stroke:#eceef2; stroke-width:1; } .vchart .grid.base { stroke:#c9ccd4; }
+.vchart .tick { font-size:11px; fill:var(--muted); font-family:inherit; }
+.vchart .bars path { fill:#4f46e5; }
+.vchart .hit { fill:transparent; cursor:default; } .vchart .hit:hover, .vchart .hit.on { fill:rgba(79,70,229,.07); }
+.vtip { position:absolute; pointer-events:none; background:#1b1f2a; color:#fff; border-radius:8px; padding:7px 10px; font-size:12px; line-height:1.4; white-space:nowrap; transform:translate(-50%,-100%); margin-top:-8px; box-shadow:0 4px 14px rgba(0,0,0,.18); z-index:5; }
+.vtip b { display:block; font-size:13px; }
+.vgrid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; }
+.vgrid .panel { margin:0; }
+.hbars { list-style:none; padding:0; margin:0; display:grid; gap:10px; }
+.hbars li { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto; gap:10px; align-items:center; font-size:14px; }
+.hb-track { background:#f1f2f6; border-radius:4px; height:10px; overflow:hidden; }
+.hb-bar { display:block; height:100%; background:#4f46e5; border-radius:0 4px 4px 0; }
+.hb-val { font-variant-numeric:tabular-nums; text-align:right; min-width:64px; }
+.vrecent { list-style:none; padding:0; margin:0; display:grid; gap:8px; }
+.vrecent li { display:grid; grid-template-columns:110px minmax(0,1fr); gap:10px; font-size:14px; border-bottom:1px solid #f0f1f4; padding-bottom:6px; }
+.vrecent li > span:last-child { overflow-wrap:anywhere; }
+@media (max-width:800px) { .vgrid { grid-template-columns:minmax(0,1fr); } }
+@media (max-width:480px) { .hbars li { grid-template-columns:minmax(0,1fr) auto; } .hb-track { grid-column:1 / -1; grid-row:2; } .vrecent li { grid-template-columns:minmax(0,1fr); gap:2px; } .vfilters select { min-width:0; width:100%; } .vfilters form { width:100%; } }
+.vfilters .chip { text-decoration:none; }
+@media (max-width:640px) { .vchart-wrap { overflow-x:auto; overflow-y:visible; padding-top:64px; margin-top:-56px; } .vchart { min-width:620px; } }
