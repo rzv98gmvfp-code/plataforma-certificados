@@ -386,6 +386,31 @@ document.querySelectorAll('[data-sigset]').forEach((set) => {
   document.querySelector('[data-namefont-form]')?.addEventListener('change', () => update(active));
 })();
 
+// Contraseñas: botón de «ojito» para ver lo que se escribió
+document.querySelectorAll('input[type=password]').forEach((input) => {
+  input.dataset.pw = '';
+  const wrap = document.createElement('span');
+  wrap.className = 'pw-field';
+  input.replaceWith(wrap);
+  wrap.appendChild(input);
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'pw-toggle';
+  const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const EYE_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7c1.7 0 3.2-.5 4.5-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+  const set = (show) => {
+    input.type = show ? 'text' : 'password';
+    btn.innerHTML = show ? EYE_OFF : EYE;
+    btn.setAttribute('aria-label', show ? 'Ocultar contraseña' : 'Mostrar contraseña');
+    btn.title = btn.getAttribute('aria-label');
+    btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+  };
+  btn.addEventListener('click', () => { const pos = input.selectionStart; set(input.type === 'password'); input.focus(); try { input.setSelectionRange(pos, pos); } catch {} });
+  wrap.appendChild(btn);
+  set(false);
+  // Al enviar vuelve a ocultarse, para que el navegador la guarde como contraseña
+  input.form?.addEventListener('submit', () => set(false));
+});
+
 // Guardado automático del avance: cada formulario con data-autosave se guarda en este navegador mientras escribes.
 // Si sales a otra página (o el envío falla), al volver se recupera. Se borra cuando el envío sale bien.
 (() => {
@@ -402,7 +427,7 @@ document.querySelectorAll('[data-sigset]').forEach((set) => {
     const key = PREFIX + form.dataset.autosave;
     // Envío correcto (la página muestra el aviso verde): el borrador ya no hace falta
     if (sent === key && document.querySelector('.alert.ok')) localStorage.removeItem(key);
-    const skip = (el) => !el.name || ['file', 'password', 'hidden', 'submit', 'button', 'reset'].includes(el.type) || el.disabled;
+    const skip = (el) => !el.name || ['file', 'password', 'hidden', 'submit', 'button', 'reset'].includes(el.type) || el.disabled || 'pw' in el.dataset; // contraseñas nunca, aunque estén visibles
     const fields = () => [...form.elements].filter((el) => !skip(el));
     const snapshot = () => {
       const d = {};
