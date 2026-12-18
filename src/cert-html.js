@@ -3,7 +3,7 @@
 const PDFDocument = require('pdfkit');
 const path = require('path');
 const { esc, hoursLabel, formatDate, hasLogo, SIGNATURE_FONTS, FONTS_DIR, signatureFont, signatureKind, signatureColor } = require('./util');
-const { leadText, resolveTemplate, decoSvg, W, H, LAYOUTS, PALETTES, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, NAME_FONTS, nameFontKey, nameTop, footerLayout, sigScale } = require('./templates');
+const { BODY_DY, leadText, resolveTemplate, decoSvg, W, H, LAYOUTS, PALETTES, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, NAME_FONTS, nameFontKey, nameTop, footerLayout, sigScale } = require('./templates');
 
 // Documento solo para medir textos con las mismas fuentes del PDF
 const meter = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 0 });
@@ -69,12 +69,12 @@ function certificateArt(cert, entity, { signers = [], templateId, qrSrc } = {}) 
   <div class="c-logo" ${box(left ? x1 : cx - 130, 50, 260, `height:${u(66)};justify-content:${left ? 'flex-start' : 'center'}`)}>${logoUrl(entity)
     ? `<img src="${logoUrl(entity)}" alt="Logo de ${esc(entity.name)}">`
     : `<span class="logo-text" style="color:var(--p);font-size:${u(22)}">${esc(entity.name)}</span>`}</div>
-  <div class="c-t c-title t-${T.title}" ${box(x1, T.title === 'display' ? 128 : 132, bw, `${al};font-size:${u(titleSize)};letter-spacing:${u(T.title === 'display' ? 6 : 8)};color:${T.titleInk ? 'var(--ink)' : 'var(--p)'}`)} data-f="type">${esc(cert.type.toUpperCase())}</div>
-  <div class="c-t c-muted" ${box(x1, 180, bw, `${al};font-size:${u(13)}`)}>${esc(entity.name)} otorga el presente <span data-f="type-l">${esc(cert.type.toLowerCase())}</span> a</div>
+  <div class="c-t c-title t-${T.title}" ${box(x1, (T.title === 'display' ? 128 : 132) + BODY_DY, bw, `${al};font-size:${u(titleSize)};letter-spacing:${u(T.title === 'display' ? 6 : 8)};color:${T.titleInk ? 'var(--ink)' : 'var(--p)'}`)} data-f="type">${esc(cert.type.toUpperCase())}</div>
+  <div class="c-t c-muted" ${box(x1, 180 + BODY_DY, bw, `${al};font-size:${u(13)}`)}>${esc(entity.name)} otorga el presente <span data-f="type-l">${esc(cert.type.toLowerCase())}</span> a</div>
   <div class="c-t c-name n-${nk}" ${box(x1, nameY, bw, `${al};font-size:${u(nameSize)};color:var(--${T.nameColor});${nameCss}`)} data-f="name">${esc(cert.recipient_name)}</div>
-  <div class="c-rule" ${box(left ? x1 : cx - 190, 252, 380)}></div>
-  <div class="c-t c-muted c-lead" ${box(x1, 266 + (13 - leadSize) / 2, bw, `${al};font-size:${u(leadSize)};white-space:nowrap`)} data-f="lead">${esc(lead)}</div>
-  <div class="c-flow" ${box(x1, 288, bw, al)}>
+  <div class="c-rule" ${box(left ? x1 : cx - 190, 252 + BODY_DY, 380)}></div>
+  <div class="c-t c-muted c-lead" ${box(x1, 266 + BODY_DY + (13 - leadSize) / 2, bw, `${al};font-size:${u(leadSize)};white-space:nowrap`)} data-f="lead">${esc(lead)}</div>
+  <div class="c-flow" ${box(x1, 288 + BODY_DY, bw, al)}>
     <div class="c-course" style="font-size:${u(19)}" data-f="course">${esc(cert.course)}</div>
     <div class="c-muted c-hours" style="font-size:${u(13)};margin-top:${u(8)}" data-f="hours" ${cert.hours > 0 ? '' : 'hidden'}>con una duración total de <b style="color:${T.brand ? 'var(--p)' : 'var(--a)'}">${cert.hours > 0 ? hoursLabel(cert.hours) : ''}</b></div>
     ${cert.description ? `<div class="c-muted c-desc" style="font-size:${u(10)};margin-top:${u(6)}">${esc(cert.description)}</div>` : ''}

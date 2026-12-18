@@ -4,7 +4,7 @@ const QRCode = require('qrcode');
 const path = require('path');
 const { signersFor } = require('./db');
 const { hoursLabel, formatDate, certUrl, logoPath, hasLogo, SIGNATURE_FONTS, FONTS_DIR, signatureFont, signaturePath, signatureKind, signatureColor } = require('./util');
-const { leadText, resolveTemplate, NAME_FONTS, nameFontKey, nameTop, footerLayout, sigScale } = require('./templates');
+const { BODY_DY, leadText, resolveTemplate, NAME_FONTS, nameFontKey, nameTop, footerLayout, sigScale } = require('./templates');
 
 async function qrPng(code, color = '#111111') {
   // ?o=qr permite contar en el tablero cuántas consultas llegan por escanear el QR
@@ -74,8 +74,8 @@ async function drawCert(doc, cert, entity) {
     doc.font(font).fontSize(size).fillColor(color).text(txt, x1, y, { width: bw, align: left ? 'left' : 'center', ...opts });
 
   const titleFont = TITLE_FONTS[T.title] || 'Helvetica-Bold';
-  put(cert.type.toUpperCase(), T.title === 'display' ? 128 : 132, titleFont, T.title === 'display' ? 34 : 32, T.titleInk ? dark : C, { characterSpacing: T.title === 'display' ? 6 : 8 });
-  put(`${entity.name} otorga el presente ${cert.type.toLowerCase()} a`, 180, 'Helvetica', 13, gray);
+  put(cert.type.toUpperCase(), (T.title === 'display' ? 128 : 132) + BODY_DY, titleFont, T.title === 'display' ? 34 : 32, T.titleInk ? dark : C, { characterSpacing: T.title === 'display' ? 6 : 8 });
+  put(`${entity.name} otorga el presente ${cert.type.toLowerCase()} a`, 180 + BODY_DY, 'Helvetica', 13, gray);
   // Nombre: con la letra elegida al emitir (o la de la plantilla); se reduce si no cabe en una línea
   const nk = nameFontKey(cert, T), NF = NAME_FONTS[nk];
   let nameFont = NF.pdf;
@@ -85,14 +85,14 @@ async function drawCert(doc, cert, entity) {
   while (doc.widthOfString(cert.recipient_name) > bw && nameSize > 18) doc.fontSize(--nameSize);
   put(cert.recipient_name, nameTop(NF, nameSize), nameFont, nameSize, col(T.nameColor), { lineBreak: false });
   const lx = left ? x1 : cx - 190;
-  doc.moveTo(lx, 252).lineTo(lx + 380, 252).lineWidth(0.8).stroke('#c9ccd3');
+  doc.moveTo(lx, 252 + BODY_DY).lineTo(lx + 380, 252 + BODY_DY).lineWidth(0.8).stroke('#c9ccd3');
   // Texto antes del programa (editable al emitir); se reduce si no cabe en una línea
   const lead = leadText(cert);
   let leadSize = 13;
   doc.font('Helvetica').fontSize(leadSize);
   while (doc.widthOfString(lead) > bw && leadSize > 9) doc.fontSize(--leadSize);
-  put(lead, 266 + (13 - leadSize) / 2, 'Helvetica', leadSize, gray, { lineBreak: false });
-  put(cert.course, 288, 'Helvetica-Bold', 19, dark);
+  put(lead, 266 + BODY_DY + (13 - leadSize) / 2, 'Helvetica', leadSize, gray, { lineBreak: false });
+  put(cert.course, 288 + BODY_DY, 'Helvetica-Bold', 19, dark);
   let yNext = doc.y + 8;
   if (cert.hours > 0) { // la línea de duración solo aparece si el programa indica horas
     doc.font('Helvetica').fontSize(13).fillColor(gray);

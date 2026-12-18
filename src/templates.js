@@ -5,6 +5,8 @@
 // por paleta; en la web se usan variables CSS para poder cambiar la paleta de marca al vuelo.
 
 const W = 842, H = 595;
+// Bloque de texto (tipo, nombre, programa): baja BODY_DY puntos para dejar aire bajo el logo
+const BODY_DY = 16;
 
 const PALETTES = [
   { id: 'marca', name: 'Colores de tu marca', brand: true },
@@ -62,8 +64,8 @@ const LAYOUTS = [
       { d: rect(22, 22, W - 44, H - 44), stroke: 'a', sw: 1.4 },
       { d: rect(30, 30, W - 60, H - 60), stroke: 'a', sw: 0.6 },
       ...[[30, 30, 1, 1], [W - 30, 30, -1, 1], [30, H - 30, 1, -1], [W - 30, H - 30, -1, -1]].flatMap((c) => cornerOrnament(...c)),
-      { d: 'M150 152 H240 M602 152 H692', stroke: 'a', sw: 1 },
-      { d: `M${W / 2 - 4} 258 L${W / 2} 254 L${W / 2 + 4} 258 L${W / 2} 262 Z`, fill: 'a' },
+      { d: `M150 ${152 + BODY_DY} H240 M602 ${152 + BODY_DY} H692`, stroke: 'a', sw: 1 },
+      { d: `M${W / 2 - 4} ${258 + BODY_DY} L${W / 2} ${254 + BODY_DY} L${W / 2 + 4} ${258 + BODY_DY} L${W / 2} ${262 + BODY_DY} Z`, fill: 'a' },
     ],
   },
   {
@@ -202,7 +204,7 @@ const isNameFont = (k) => Object.prototype.hasOwnProperty.call(NAME_FONTS, k);
 // Letra que usa un documento: la elegida al emitir o, si no, la de su plantilla
 const nameFontKey = (cert, T) => (isNameFont(cert && cert.name_font) ? cert.name_font : T.nameFont);
 // Posición vertical del nombre según la letra y el tamaño final
-const nameTop = (nf, size) => (nf.script ? 198 + (nf.base - size) / 2 + (44 - nf.base) / 2 : 204 + (36 - size) / 2);
+const nameTop = (nf, size) => BODY_DY + (nf.script ? 198 + (nf.base - size) / 2 + (44 - nf.base) / 2 : 204 + (36 - size) / 2);
 
 // ---------- Pie del documento: firmas, fecha y QR ----------
 // El QR va en la esquina inferior derecha; las firmas usan el espacio de la izquierda.
@@ -231,4 +233,4 @@ const cleanLead = (t) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 11
 // Texto guardado en el documento; si no tiene, el de siempre
 const leadText = (cert) => cleanLead(cert && cert.lead_text) || DEFAULT_LEAD;
 
-module.exports = { DEFAULT_LEAD, LEAD_SUGGESTIONS, cleanLead, leadText, NAME_FONTS, isNameFont, nameFontKey, nameTop, footerLayout, sigScale, W, H, PALETTES, LAYOUTS, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, resolveTemplate, decoSvg };
+module.exports = { BODY_DY, DEFAULT_LEAD, LEAD_SUGGESTIONS, cleanLead, leadText, NAME_FONTS, isNameFont, nameFontKey, nameTop, footerLayout, sigScale, W, H, PALETTES, LAYOUTS, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, resolveTemplate, decoSvg };
