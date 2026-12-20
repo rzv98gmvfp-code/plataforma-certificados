@@ -8,7 +8,7 @@ const { GRADS, BODY_DY, leadText, resolveTemplate, NAME_FONTS, nameFontKey, name
 
 async function qrPng(code, color = '#111111') {
   // ?o=qr permite contar en el tablero cuántas consultas llegan por escanear el QR
-  return QRCode.toBuffer(`${certUrl(code)}?o=qr`, { width: 600, margin: 1, errorCorrectionLevel: 'M', color: { dark: color } });
+  return QRCode.toBuffer(`${certUrl(code)}?o=qr`, { width: 600, margin: 1, errorCorrectionLevel: 'M', color: { dark: color, light: '#ffffff00' } }); // fondo transparente
 }
 
 const TITLE_FONTS = { sans: 'Helvetica-Bold', serif: 'Times-Bold', display: 'cinzel' };
@@ -81,7 +81,7 @@ async function drawCert(doc, cert, entity) {
 
   const titleFont = TITLE_FONTS[T.title] || 'Helvetica-Bold';
   put(cert.type.toUpperCase(), (T.title === 'display' ? 128 : 132) + BODY_DY, titleFont, T.title === 'display' ? 34 : 32, T.titleInk ? dark : C, { characterSpacing: T.title === 'display' ? 6 : 8 });
-  put(`${entity.name} otorga el presente ${cert.type.toLowerCase()} a`, 180 + BODY_DY, 'Helvetica', 13, gray);
+  put(`${entity.name} reconoce a`, 180 + BODY_DY, 'Helvetica', 13, gray);
   // Nombre: con la letra elegida al emitir (o la de la plantilla); se reduce si no cabe en una línea
   const nk = nameFontKey(cert, T), NF = NAME_FONTS[nk];
   let nameFont = NF.pdf;
@@ -147,8 +147,7 @@ async function drawCert(doc, cert, entity) {
   const dLine = entity.city ? `${entity.city}, a ${formatDate(cert.issued_at)}` : `Expedido el ${formatDate(cert.issued_at)}`;
   doc.font('Helvetica').fontSize(date.size).fillColor(gray).text(dLine, date.x, date.y, { width: date.w, align: date.align, lineBreak: false });
 
-  // QR de validación (sobre blanco, para que se lea en cualquier plantilla)
-  doc.save().roundedRect(qrX - 4, qrY - 4, qrSize + 8, qrSize + 8, 4).fill('#ffffff').restore();
+  // QR de validación, con fondo transparente (todas las plantillas tienen fondo claro en esa esquina)
   doc.image(qr, qrX, qrY, { width: qrSize });
   doc.font('Helvetica-Bold').fontSize(8).fillColor(dark).text(`Folio: ${cert.code}`, qrX - 40, qrY + qrSize + 6, { width: qrSize + 80, align: 'center' });
   doc.font('Helvetica').fontSize(7).fillColor(gray).text('Escanea para validar', qrX - 40, qrY + qrSize + 17, { width: qrSize + 80, align: 'center' });

@@ -224,7 +224,7 @@ const LAYOUTS = [
   },
   {
     id: 'liston', name: 'Listón', desc: 'Listón con medalla a un costado',
-    title: 'display', nameFont: 'serif', x1: 150, x2: 790, inset: 48,
+    title: 'display', nameFont: 'serif', x1: 136, x2: 706, inset: 48,
     deco: () => [
       { d: rect(26, 26, W - 52, H - 52), stroke: 'p', sw: 1.2 },
       { d: 'M64 0 H116 V214 L90 194 L64 214 Z', fill: 'p', grad: [64, 0, 116, 0], gtype: 'deep' },
@@ -244,7 +244,7 @@ const LAYOUTS = [
   // ---------- Diseños modernos ----------
   {
     id: 'ola', name: 'Ola y medalla', desc: 'Onda de color, listón vertical y medalla dorada',
-    title: 'display', nameFont: 'script', x1: 160, x2: 790, inset: 40,
+    title: 'display', nameFont: 'script', x1: 136, x2: 706, inset: 40,
     deco: () => [
       { d: waves({ x0: 300, y: 330, amp: 16, len: 210, n: 22, dy: 7, phase: 0.32 }), stroke: 'p', sw: 0.45, op: 0.08 },
       { d: 'M0 0 H372 C300 34 228 52 150 84 C92 108 42 138 0 176 Z', fill: 'p', grad: [0, 0, 372, 176], gtype: 'deep' },
@@ -434,11 +434,15 @@ function footerLayout(T, count) {
   const gap = 36;
   const sw = Math.floor(Math.min(240, n === 2 ? (room - gap) / 2 : 240));
   const total = n * sw + (n - 1) * gap;
-  let x = left ? start : start + (room - total) / 2;
+  // Centradas con el texto del diploma (cx) mientras quepan a la izquierda del QR
+  const cx = (T.x1 + T.x2) / 2, end = start + room;
+  let x = left ? start : Math.min(Math.max(start, cx - total / 2), end - total);
   const slots = [];
   for (let i = 0; i < n; i++) { slots.push([x, sw]); x += sw + gap; }
   // Pie: fecha (10 pt) y, debajo, la leyenda de verificación (7 pt), en la misma franja que las firmas
-  const date = { x: start, w: room, y: H - 78, size: 10, align: left ? 'left' : 'center', verifyY: H - 62 };
+  const half = Math.min(cx - start, end - cx);
+  const date = left ? { x: start, w: room, y: H - 78, size: 10, align: 'left', verifyY: H - 62 }
+    : { x: cx - half, w: half * 2, y: H - 78, size: 10, align: 'center', verifyY: H - 62 };
   return { sigY, qrSize, qrX, qrY, slots, date };
 }
 // Tamaño de la firma: 60 % a 160 % (100 = normal)
