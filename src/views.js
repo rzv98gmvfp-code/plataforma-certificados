@@ -276,6 +276,21 @@ function leadField(value) {
   <datalist id="lead-sugs">${LEAD_SUGGESTIONS.map((t) => `<option value="${esc(t)}"></option>`).join('')}</datalist>`;
 }
 
+// Frase antes del nombre, con sugerencias ({empresa} y {tipo} se reemplazan al generar el documento)
+function introField(value) {
+  const { DEFAULT_INTRO, INTRO_SUGGESTIONS } = require('./templates');
+  return `<label>Frase antes del nombre <span class="muted tiny">· usa {empresa} y {tipo}; p. ej. «{empresa} otorga el presente {tipo} a»</span>
+    <input name="intro_text" value="${esc(value || DEFAULT_INTRO)}" maxlength="110" list="intro-sugs" placeholder="${esc(DEFAULT_INTRO)}" data-live="intro" autocomplete="off"></label>
+  <datalist id="intro-sugs">${INTRO_SUGGESTIONS.map((t) => `<option value="${esc(t)}"></option>`).join('')}</datalist>`;
+}
+// Párrafo bajo el programa (la descripción); {horas} marca dónde van las horas, en negritas
+function bodyField(value) {
+  const { BODY_MAX } = require('./templates');
+  return `<label>Párrafo bajo el programa <span class="muted tiny">· opcional, hasta ${BODY_MAX} caracteres. Escribe {horas} donde quieras las horas; si no lo usas, se agrega «Con una duración total de… horas.» al inicio</span>
+    <textarea name="description" rows="3" maxlength="${BODY_MAX}" data-live="desc" placeholder="Con una duración de {horas}, el programa se orientó al desarrollo de competencias en liderazgo ágil, facilitación de equipos y mejora continua.">${esc(value || '')}</textarea>
+    <button type="button" class="btn small" data-insert-hours>Insertar {horas}</button></label>`;
+}
+
 function adminIssue(entities, flash, results = [], signers = []) {
   const today = new Date().toISOString().slice(0, 10);
   const first = entities[0];
@@ -286,16 +301,17 @@ ${results.length ? `<div class="panel"><h2>Emitidos</h2>${resultsDownload(result
 <form class="form issue-form" method="post" action="/admin/emitir" data-autosave="emitir-${draftUser()}">
   <section class="panel step"><h2><span class="step-no">1</span> Datos del documento</h2>
   <div class="cols">
-    <label>Entidad emisora<select name="entity_id" required ${entities.length === 1 ? 'data-single' : ''} data-entity-select>${entities.map((e) => `<option value="${e.id}" data-nf="${esc(e.default_name_font || '')}" data-lead="${esc(e.default_lead_text || '')}">${esc(e.name)}</option>`).join('')}</select></label>
+    <label>Entidad emisora<select name="entity_id" required ${entities.length === 1 ? 'data-single' : ''} data-entity-select>${entities.map((e) => `<option value="${e.id}" data-nf="${esc(e.default_name_font || '')}" data-lead="${esc(e.default_lead_text || '')}" data-intro="${esc(e.default_intro_text || '')}">${esc(e.name)}</option>`).join('')}</select></label>
     <label>Tipo<select name="type" data-live="type"><option>Diploma</option><option>Certificado</option><option>Constancia</option></select></label>
   </div>
+  ${introField(first ? first.default_intro_text : '')}
   ${leadField(first ? first.default_lead_text : '')}
   <label>Programa / curso<input name="course" required placeholder="Programa de Agilidad y Scrum Master" data-live="course"></label>
   <div class="cols">
     <label>Horas (opcional)<input type="number" name="hours" min="1" max="5000" placeholder="Ej. 112 — vacío si no aplica" data-live="hours"></label>
     <label>Fecha de emisión<input type="date" name="issued_at" value="${today}" required></label>
   </div>
-  <label>Descripción breve (opcional)<input name="description" maxlength="220" placeholder="Competencias o temas del programa (aparece debajo del programa)"></label>
+  ${bodyField('')}
   <fieldset class="sigset" data-signer-picker>
     <legend>Firman el documento (máximo 2)</legend>
     ${signers.map((s) => `<label class="check" data-entity="${s.entity_id}"><input type="checkbox" name="signer_ids" value="${s.id}" ${s.is_default ? 'checked data-default' : ''}> <b>${esc(s.signer_name)}</b> <span class="muted">${esc(s.signer_title || '')}</span></label>`).join('')}
@@ -479,5 +495,5 @@ ${entities.map((e) => `<details class="panel" ${entities.length === 1 ? 'open' :
 ${isAdmin ? `<details class="panel"><summary><b>+ Registrar nueva empresa</b></summary>${form(null)}</details>` : ''}` });
 }
 
-module.exports = { leadField, setViewer, galleryFor, adminSignatures, signaturePreview, entityProfile, certificatePage, notFound, adminDashboard, adminIssue, adminEntities,
+module.exports = { introField, bodyField, leadField, setViewer, galleryFor, adminSignatures, signaturePreview, entityProfile, certificatePage, notFound, adminDashboard, adminIssue, adminEntities,
   ...site, ...legal, ...adm.views, ...require('./views-visits'), ...require('./views-pay') };

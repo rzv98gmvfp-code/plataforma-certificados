@@ -2,8 +2,8 @@
 // Lo usan la página de verificación, la corrección de documentos y la galería de plantillas.
 const PDFDocument = require('pdfkit');
 const path = require('path');
-const { asSentence, esc, certUrl, hoursLabel, formatDate, hasLogo, SIGNATURE_FONTS, FONTS_DIR, signatureFont, signatureKind, signatureColor } = require('./util');
-const { TYPO, derivedCss, leadText, resolveTemplate, decoSvg, W, H, LAYOUTS, PALETTES, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, NAME_FONTS, nameFontKey, nameTop, footerLayout, sigScale } = require('./templates');
+const { esc, certUrl, hoursLabel, formatDate, hasLogo, SIGNATURE_FONTS, FONTS_DIR, signatureFont, signatureKind, signatureColor } = require('./util');
+const { introText, bodySegments, TYPO, derivedCss, leadText, resolveTemplate, decoSvg, W, H, LAYOUTS, PALETTES, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, NAME_FONTS, nameFontKey, nameTop, footerLayout, sigScale } = require('./templates');
 
 // Documento solo para medir textos con las mismas fuentes del PDF
 const meter = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 0 });
@@ -67,19 +67,18 @@ function certificateArt(cert, entity, { signers = [], templateId, qrSrc } = {}) 
   const LG = TYPO.logo, B = TYPO.body;
   const titleSize = TYPO.title.size[T.title] || 40, titleSp = TYPO.title.spacing[T.title] || 10;
   const rw = left ? Math.min(bw, TYPO.rule.w + 60) : TYPO.rule.w;
-  const desc = asSentence(String(cert.description || '').slice(0, B.max));
   return `<div class="cert tpl tpl-${T.layout}${T.brand ? ' pal-marca' : ''}" style="${vars}" data-template="${T.id}">
   ${decoSvg(T)}
   <div class="c-logo" ${box(left ? x1 : cx - LG.w / 2, LG.y, LG.w, `height:${u(LG.h)};justify-content:${left ? 'flex-start' : 'center'}`)}>${logoUrl(entity)
     ? `<img src="${logoUrl(entity)}" alt="Logo de ${esc(entity.name)}">`
     : `<span class="logo-text" style="color:var(--p);font-size:${u(24)}">${esc(entity.name)}</span>`}</div>
   <div class="c-t c-title t-${T.title}" ${box(x1, TYPO.title.y, bw, `${al};font-size:${u(titleSize)};letter-spacing:${u(titleSp)};color:${T.titleInk ? 'var(--ink)' : 'var(--p)'}`)} data-f="type">${esc(cert.type.toUpperCase())}</div>
-  <div class="c-t c-muted" ${box(x1, TYPO.intro.y, bw, `${al};font-size:${u(TYPO.intro.size)}`)}>${esc(entity.name)} reconoce a</div>
+  <div class="c-t c-muted" ${box(x1, TYPO.intro.y, bw, `${al};font-size:${u(TYPO.intro.size)}`)} data-f="intro" data-entity="${esc(entity.name)}">${esc(introText(cert, entity))}</div>
   <div class="c-t c-name n-${nk}" ${box(x1, nameY, bw, `${al};font-size:${u(nameSize)};color:var(--${T.nameColor});${nameCss}`)} data-f="name">${esc(cert.recipient_name)}</div>
   <div class="c-rule" ${box(left ? x1 : cx - rw / 2, TYPO.rule.y, rw, `border-top:${u(TYPO.rule.sw)} solid var(--a)`)}></div>
   <div class="c-t c-muted c-lead" ${box(x1, TYPO.lead.y + (TYPO.lead.size - leadSize) / 2, bw, `${al};font-size:${u(leadSize)};white-space:nowrap`)} data-f="lead">${esc(lead)}</div>
   <div class="c-t c-course" ${box(x1, TYPO.course.y + (TYPO.course.size - cSize) / 2, bw, `${al};font-size:${u(cSize)};color:var(--p);white-space:nowrap`)} data-f="course">${esc(cert.course)}</div>
-  <div class="c-muted c-body" ${box(x1, TYPO.course.y + TYPO.course.size + B.gap, bw, `${al};font-size:${u(B.size)};line-height:${((B.size * 1.16 + B.lineGap) / B.size).toFixed(3)}`)}><span data-f="hours" ${cert.hours > 0 ? '' : 'hidden'}>Con una duración total de <b style="color:${T.brand ? 'var(--p)' : 'var(--a)'}">${cert.hours > 0 ? hoursLabel(cert.hours) : ''}</b>.</span>${desc ? ` ${esc(desc)}` : ''}</div>
+  <div class="c-muted c-body" ${box(x1, TYPO.course.y + TYPO.course.size + B.gap, bw, `${al};font-size:${u(B.size)};line-height:${((B.size * 1.16 + B.lineGap) / B.size).toFixed(3)}`)} data-f="body" data-hl="${T.brand ? 'var(--p)' : 'var(--a)'}">${bodySegments(cert).map((p) => (p.bold ? `<b style="color:${T.brand ? 'var(--p)' : 'var(--a)'}">${esc(p.t)}</b>` : esc(p.t))).join('')}</div>
   ${sigs}${date}
   <div class="c-qr" ${box(qrX + qrSize / 2 - (qrSize + 84) / 2, qrY, qrSize + 84)}><img src="${qr}" alt="QR de validación" style="width:${u(qrSize)}"><small style="font-size:${u(7.5)};margin-top:${u(4)}">Verificación de autenticidad</small><b style="font-size:${u(8)}">Folio ${esc(cert.code)}</b><small class="c-qr-url" style="font-size:${u(6.5)}">${esc(certUrl(cert.code).replace(/^https?:\/\//, ''))}</small></div>
 </div>`;

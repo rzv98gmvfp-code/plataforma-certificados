@@ -650,3 +650,4 @@ table.docs tr.sel td { background:#f5f3ff; }
 .pay-result.ok h1 { color:var(--ok); } .pay-result.bad h1 { color:var(--bad); }
 .pill.warn { background:#fff4d6; color:#7a5200; }
 @media (max-width:520px) { .form label.plan-opt { grid-template-columns:auto minmax(0,1fr); } .plan-price { grid-column:2; text-align:left; } }
+label button[data-insert-hours] { display:inline-flex; justify-self:start; width:auto; padding:6px 12px; font-size:13px; }

@@ -5,9 +5,10 @@ const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
 const D = require('./src/db');
-const { isTemplate, isNameFont, cleanLead, DEFAULT_LEAD } = require('./src/templates');
+const { isTemplate, isNameFont, cleanLead, DEFAULT_LEAD, cleanIntro, DEFAULT_INTRO, BODY_MAX } = require('./src/templates');
 // Texto antes del programa: vacío o igual al de siempre se guarda como null
 const leadOrNull = (t) => { const v = cleanLead(t); return v && v !== DEFAULT_LEAD ? v : null; };
+const introOrNull = (t) => { const v = cleanIntro(t); return v && v !== DEFAULT_INTRO ? v : null; };
 const { q, createEntity, updateEntity, saveClient, deleteClient, saveSigner, issueCertificate, setStatus, logEmail, verifySignature, LOGO_DIR } = D;
 const A = require('./src/auth');
 const { renderPdf, renderPdfMany, qrPng } = require('./src/pdf');
@@ -381,11 +382,14 @@ app.post('/admin/emitir', async (req, res) => {
   const template = isTemplate(b.template) ? b.template : (entity.default_template || null);
   const name_font = isNameFont(b.name_font) ? b.name_font : null; // vacío = la letra de la plantilla
   const lead_text = leadOrNull(b.lead_text);
+  const intro_text = introOrNull(b.intro_text);
+  const description = String(b.description || '').slice(0, BODY_MAX);
   const results = people.map((p) => issueCertificate({ entity_id: entity.id, type: b.type, recipient_name: p.name,
-    recipient_email: p.email, course: b.course, hours, description: b.description, issued_at: b.issued_at, signer_ids: b.signer_ids, template, name_font, lead_text }));
+    recipient_email: p.email, course: b.course, hours, description, issued_at: b.issued_at, signer_ids: b.signer_ids, template, name_font, lead_text, intro_text }));
   if (template) D.setDefaultTemplate(entity.id, template); // la próxima emisión propone el mismo diseño
   if (b.name_font !== undefined) D.setDefaultNameFont(entity.id, name_font); // y la misma letra para el nombre
   if (b.lead_text !== undefined) D.setDefaultLeadText(entity.id, lead_text); // y el mismo texto antes del programa
+  if (b.intro_text !== undefined) D.setDefaultIntroText(entity.id, intro_text); // y la misma frase antes del nombre
   // Los correos salen en segundo plano para que una lista grande no deje la página esperando
   if (delivery === 'each') queueEmails(results.map((c) => c.id));
   if (delivery === 'one') {
@@ -463,10 +467,11 @@ app.post('/admin/certificados/:id', loadOwnCert, (req, res) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.issued_at || ''))) return res.redirect(withMsg(back, false, 'Fecha no válida.'));
   D.updateCertificate(req.cert.id, { type: ['Diploma', 'Certificado', 'Constancia'].includes(b.type) ? b.type : req.cert.type,
     recipient_name: String(b.recipient_name).slice(0, 160), recipient_email: String(b.recipient_email), course: String(b.course).slice(0, 200),
-    hours, description: String(b.description || '').slice(0, 220), issued_at: b.issued_at,
+    hours, description: String(b.description || '').slice(0, BODY_MAX), issued_at: b.issued_at,
     template: isTemplate(b.template) ? b.template : req.cert.template,
     name_font: b.name_font === undefined ? req.cert.name_font : (isNameFont(b.name_font) ? b.name_font : null),
-    lead_text: b.lead_text === undefined ? req.cert.lead_text : leadOrNull(b.lead_text) });
+    lead_text: b.lead_text === undefined ? req.cert.lead_text : leadOrNull(b.lead_text),
+    intro_text: b.intro_text === undefined ? req.cert.intro_text : introOrNull(b.intro_text) });
   res.redirect(withMsg(back, true, 'Documento corregido. El folio y el QR no cambian.'));
 });
 app.post('/admin/certificados/:id/borrar', adminOnly, loadOwnCert, (req, res) => {

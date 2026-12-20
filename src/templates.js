@@ -18,7 +18,7 @@ const TYPO = {
   rule: { y: 272, w: 460, sw: 1.2 },
   lead: { y: 282, size: 14, min: 10 },
   course: { y: 302, size: 25, min: 15 },
-  body: { gap: 12, size: 13, lineGap: 3.5, max: 220 },
+  body: { gap: 12, size: 13, lineGap: 3.5 },
 };
 
 const PALETTES = [
@@ -466,4 +466,34 @@ const cleanLead = (t) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 11
 // Texto guardado en el documento; si no tiene, el de siempre
 const leadText = (cert) => cleanLead(cert && cert.lead_text) || DEFAULT_LEAD;
 
-module.exports = { TYPO, derivedCss, mix, GRADS, BODY_DY, DEFAULT_LEAD, LEAD_SUGGESTIONS, cleanLead, leadText, NAME_FONTS, isNameFont, nameFontKey, nameTop, footerLayout, sigScale, W, H, PALETTES, LAYOUTS, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, resolveTemplate, decoSvg };
+// ---------- Frase antes del nombre («Sprinteam reconoce a») ----------
+// Admite {empresa} y {tipo}; se guarda en el documento y cada empresa recuerda la última que usó.
+const DEFAULT_INTRO = '{empresa} reconoce a';
+const INTRO_SUGGESTIONS = [DEFAULT_INTRO, '{empresa} otorga el presente {tipo} a', '{empresa} otorga la presente {tipo} a',
+  '{empresa} certifica que', '{empresa} hace constar que', 'Se otorga a', 'Otorgado a', 'Reconocimiento a'];
+const cleanIntro = (t) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 110);
+const introText = (cert, entity) => (cleanIntro(cert && cert.intro_text) || DEFAULT_INTRO)
+  .replace(/\{empresa\}/gi, entity.name).replace(/\{tipo\}/gi, String(cert.type || '').toLowerCase());
+
+// ---------- Párrafo bajo el programa ----------
+// Es la descripción del documento. Si incluye {horas}, ahí se escriben las horas (en negritas); si no, y el programa
+// tiene horas, se antepone «Con una duración total de N horas.». Devuelve tramos [{ t, bold }].
+const BODY_MAX = 300;
+function bodySegments(cert) {
+  const { hoursLabel } = require('./util');
+  const hrs = cert.hours > 0 ? hoursLabel(cert.hours) : '';
+  let t = String(cert.description || '').replace(/\s+/g, ' ').trim().slice(0, BODY_MAX);
+  const sentence = (s) => { s = s.trim(); if (!s) return ''; s = s[0].toUpperCase() + s.slice(1); return /[.!?…:]$/.test(s) ? s : `${s}.`; };
+  if (/\{horas\}/i.test(t)) {
+    if (!hrs) t = t.replace(/\s*\{horas\}/gi, '');
+    t = sentence(t);
+    if (!hrs) return t ? [{ t }] : [];
+    return t.split(/(\{horas\})/i).filter(Boolean).map((p) => (/^\{horas\}$/i.test(p) ? { t: hrs, bold: true } : { t: p }));
+  }
+  const out = [];
+  if (hrs) out.push({ t: 'Con una duración total de ' }, { t: hrs, bold: true }, { t: t ? '. ' : '.' });
+  if (t) out.push({ t: sentence(t) });
+  return out;
+}
+
+module.exports = { DEFAULT_INTRO, INTRO_SUGGESTIONS, cleanIntro, introText, BODY_MAX, bodySegments, TYPO, derivedCss, mix, GRADS, BODY_DY, DEFAULT_LEAD, LEAD_SUGGESTIONS, cleanLead, leadText, NAME_FONTS, isNameFont, nameFontKey, nameTop, footerLayout, sigScale, W, H, PALETTES, LAYOUTS, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, resolveTemplate, decoSvg };

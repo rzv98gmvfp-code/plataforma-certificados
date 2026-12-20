@@ -143,9 +143,29 @@ document.querySelectorAll('[data-tpl-picker]').forEach((picker) => {
       while (el.scrollWidth > el.clientWidth + 1 && px > 6) { px -= 0.5; el.style.fontSize = `${px}px`; }
     });
     if (first) root.querySelectorAll('[data-f="name"]').forEach((el) => (el.textContent = first));
-    root.querySelectorAll('[data-f="hours"]').forEach((el) => {
-      el.hidden = !(hours > 0);
-      if (hours > 0) el.querySelector('b').textContent = `${hours} ${hours === 1 ? 'hora' : 'horas'}`;
+    // Frase antes del nombre: {empresa} y {tipo}
+    const intro = val('intro').trim() || '{empresa} reconoce a';
+    root.querySelectorAll('[data-f="intro"]').forEach((el) => {
+      el.textContent = intro.replace(/\{empresa\}/gi, el.dataset.entity || '').replace(/\{tipo\}/gi, type.toLowerCase());
+    });
+    // Párrafo bajo el programa: mismas reglas que el servidor (bodySegments en src/templates.js)
+    root.querySelectorAll('[data-f="body"]').forEach((el) => {
+      const hrs = hours > 0 ? `${hours} ${hours === 1 ? 'hora' : 'horas'}` : '';
+      let t = val('desc').replace(/\s+/g, ' ').trim();
+      const sentence = (s) => { s = s.trim(); if (!s) return ''; s = s[0].toUpperCase() + s.slice(1); return /[.!?…:]$/.test(s) ? s : `${s}.`; };
+      let parts = [];
+      if (/\{horas\}/i.test(t)) {
+        if (!hrs) t = t.replace(/\s*\{horas\}/gi, '');
+        t = sentence(t);
+        parts = hrs ? t.split(/(\{horas\})/i).filter(Boolean).map((p) => (/^\{horas\}$/i.test(p) ? { t: hrs, b: 1 } : { t: p })) : (t ? [{ t }] : []);
+      } else {
+        if (hrs) parts.push({ t: 'Con una duración total de ' }, { t: hrs, b: 1 }, { t: t ? '. ' : '.' });
+        if (t) parts.push({ t: sentence(t) });
+      }
+      el.replaceChildren(...parts.map((p) => {
+        if (!p.b) return document.createTextNode(p.t);
+        const b = document.createElement('b'); b.textContent = p.t; b.style.color = el.dataset.hl; return b;
+      }));
     });
     // El nombre se reduce si no cabe en una línea, igual que en el PDF
     root.querySelectorAll('[data-f="name"]').forEach((el) => {
@@ -327,6 +347,8 @@ document.querySelectorAll('[data-tpl-picker]').forEach((picker) => {
   if (sel && link) sel.addEventListener('change', () => { link.href = `/admin/firmas?entidad=${sel.value}`; });
   // Cada empresa propone su propia letra para el nombre
   if (sel) sel.addEventListener('change', () => {
+    const introIn = form.querySelector('[name=intro_text]'), opt0 = sel.selectedOptions[0];
+    if (introIn && opt0) { introIn.value = opt0.dataset.intro || '{empresa} reconoce a'; introIn.dispatchEvent(new Event('input', { bubbles: true })); }
     const leadIn = form.querySelector('[name=lead_text]'), opt = sel.selectedOptions[0];
     if (leadIn && opt) { leadIn.value = opt.dataset.lead || 'por haber concluido satisfactoriamente'; leadIn.dispatchEvent(new Event('input', { bubbles: true })); }
     const want = sel.selectedOptions[0]?.dataset.nf || '';
@@ -534,4 +556,13 @@ document.querySelectorAll('[data-get-ip]').forEach((btn) => btn.addEventListener
   const out = document.querySelector('[data-server-ip]');
   out.textContent = 'consultando…';
   try { const r = await fetch('/admin/pagos/ip'); out.textContent = r.ok ? await r.text() : 'no se pudo consultar'; } catch { out.textContent = 'no se pudo consultar'; }
+}));
+
+// Botón «Insertar {horas}» del párrafo bajo el programa
+document.querySelectorAll('[data-insert-hours]').forEach((btn) => btn.addEventListener('click', () => {
+  const ta = btn.closest('label').querySelector('textarea');
+  const a = ta.selectionStart ?? ta.value.length, z = ta.selectionEnd ?? a;
+  ta.value = `${ta.value.slice(0, a)}{horas}${ta.value.slice(z)}`.slice(0, ta.maxLength > 0 ? ta.maxLength : undefined);
+  ta.focus(); ta.selectionStart = ta.selectionEnd = a + 7;
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
 }));
