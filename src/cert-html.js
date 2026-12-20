@@ -58,10 +58,8 @@ function certificateArt(cert, entity, { signers = [], templateId, qrSrc } = {}) 
     return `<div class="c-sig" ${box(x, sigY - 4 - markH, w)}><div class="sig-mark" style="height:${u(markH)}">${signatureMark(s, w)}</div>
       <span class="c-line"></span><b style="font-size:${u(11)}">${esc(s.signer_name || entity.name)}</b><small style="font-size:${u(9.5)}">${esc(s.signer_title || '')}</small></div>`;
   }).join('');
-  const dTxt = formatDate(cert.issued_at);
-  const dSize = fit('Times-Italic', dTxt, 15, D.w - 6, 9).size;
-  const date = `<div class="c-sig c-date" ${box(D.x, sigY - 4 - 58, D.w)}><div class="sig-mark" style="height:${u(58)}"><span class="date-val" style="font-size:${u(dSize)};margin-bottom:${u(4)}">${esc(dTxt)}</span></div>
-      <span class="c-line"></span><b style="font-size:${u(11)};white-space:nowrap">Fecha de expedición</b>${entity.city ? `<small style="font-size:${u(9.5)}">${esc(entity.city)}</small>` : ''}</div>`;
+  const dLine = entity.city ? `${esc(entity.city)}, a ${formatDate(cert.issued_at)}` : `Expedido el ${formatDate(cert.issued_at)}`;
+  const date = `<div class="c-t c-muted c-date" ${box(D.x, D.y, D.w, `font-size:${u(D.size)};text-align:${D.align}`)}>${dLine}</div>`;
   const qr = qrSrc || `/v/${encodeURIComponent(cert.code)}/qr.png`;
 
   const vars = `--u:calc(100cqw / ${W});--p:${K.p};--a:${K.a};--bg:${K.bg};--ink:${K.ink};--muted:${K.muted};${derivedCss}`;

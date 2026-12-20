@@ -417,9 +417,10 @@ const nameFontKey = (cert, T) => (isNameFont(cert && cert.name_font) ? cert.name
 // Posición vertical del nombre según la letra y el tamaño final
 const nameTop = (nf, size) => BODY_DY + (nf.script ? 198 + (nf.base - size) / 2 + (44 - nf.base) / 2 : 204 + (36 - size) / 2);
 
-// ---------- Pie del documento: fecha, firmas y QR ----------
+// ---------- Pie del documento: firmas, QR y fecha ----------
 // El QR va en la esquina inferior derecha, lo más abajo que permite el marco de cada diseño (inset).
-// A su izquierda, en una misma línea: la casilla de la fecha y luego las firmas (1 o 2).
+// Las firmas (1 o 2) usan el espacio a su izquierda; la fecha de expedición va en el pie, debajo de las firmas,
+// junto con la leyenda de verificación.
 function footerLayout(T, count) {
   const left = T.align === 'left';
   const inset = T.inset || 44;
@@ -430,15 +431,14 @@ function footerLayout(T, count) {
   const start = Math.max(64, T.x1 - 20);
   const room = qrX - 28 - start; // espacio libre a la izquierda del QR
   const n = count >= 2 ? 2 : 1;
-  const gap = room < 500 ? 18 : 26;
-  const dw = Math.round(Math.min(160, room * 0.27));
-  const sw = Math.floor(Math.min(n === 2 ? 215 : 240, (room - dw - gap * n) / n));
-  const total = dw + n * (sw + gap);
-  let x = left ? start : start + Math.max(0, (room - total) / 2);
-  const date = { x, w: dw };
-  x += dw + gap;
+  const gap = 36;
+  const sw = Math.floor(Math.min(240, n === 2 ? (room - gap) / 2 : 240));
+  const total = n * sw + (n - 1) * gap;
+  let x = left ? start : start + (room - total) / 2;
   const slots = [];
   for (let i = 0; i < n; i++) { slots.push([x, sw]); x += sw + gap; }
+  // Pie: fecha (10 pt) y, debajo, la leyenda de verificación (7 pt), en la misma franja que las firmas
+  const date = { x: start, w: room, y: H - 78, size: 10, align: left ? 'left' : 'center', verifyY: H - 62 };
   return { sigY, qrSize, qrX, qrY, slots, date };
 }
 // Tamaño de la firma: 60 % a 160 % (100 = normal)

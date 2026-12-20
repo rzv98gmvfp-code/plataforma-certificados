@@ -94,7 +94,7 @@ npm run build:client
 
 ## Plantillas y firmas
 
-- **126 plantillas** (`src/templates.js`): 18 diseños × 7 paletas, con degradados metálicos; el QR va en la esquina inferior derecha y la fecha en su propia casilla junto a las firmas (una usa los colores de la empresa). Cada diseño se define con trazos SVG sobre la hoja A4 (842 × 595 pt), así el PDF (`src/pdf.js`) y la vista web (`src/cert-html.js`) se ven iguales.
+- **126 plantillas** (`src/templates.js`): 18 diseños × 7 paletas, con degradados metálicos; el QR va en la esquina inferior derecha y la fecha de expedición en el pie, debajo de las firmas (una usa los colores de la empresa). Cada diseño se define con trazos SVG sobre la hoja A4 (842 × 595 pt), así el PDF (`src/pdf.js`) y la vista web (`src/cert-html.js`) se ven iguales.
 - Se elige en **Emitir** con vista previa en vivo; la plantilla se guarda por documento y la empresa recuerda la última usada. En **Corregir** se puede cambiar el diseño sin afectar el folio ni la validez (la plantilla no forma parte de la firma digital).
 - **Firmas**: 18 estilos de letra manuscrita, 4 colores de tinta, rúbrica opcional, firma dibujada a mano en el panel (se guarda como PNG transparente) o imagen subida.
 - Fuentes con licencia libre (OFL / Apache) en `public/fonts`; las licencias están en `public/fonts/licencias`.

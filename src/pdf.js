@@ -143,15 +143,9 @@ async function drawCert(doc, cert, entity) {
   if (signers.length) signers.slice(0, 2).forEach((sig, i) => drawSigner(sig, ...slots[i]));
   else drawSigner({ signer_name: entity.name, signer_title: '', signature_mode: 'none' }, ...slots[0]);
 
-  // Casilla de la fecha, a la izquierda de las firmas: la fecha sobre la línea, la ciudad debajo
-  const dTxt = formatDate(cert.issued_at);
-  let dSize = 15;
-  doc.font('Times-Italic').fontSize(dSize);
-  while (doc.widthOfString(dTxt) > date.w - 6 && dSize > 9) doc.fontSize(--dSize);
-  doc.fillColor(dark).text(dTxt, date.x, sigY - 8 - dSize, { width: date.w, align: 'center', lineBreak: false });
-  doc.moveTo(date.x, sigY).lineTo(date.x + date.w, sigY).lineWidth(0.8).stroke(dark);
-  doc.font('Helvetica-Bold').fontSize(11).fillColor(dark).text('Fecha de expedición', date.x - 10, sigY + 8, { width: date.w + 20, align: 'center', lineBreak: false });
-  if (entity.city) doc.font('Helvetica').fontSize(9.5).fillColor(gray).text(entity.city, date.x, sigY + 23, { width: date.w, align: 'center' });
+  // Pie: fecha de expedición y, debajo, la leyenda de verificación (ver footerLayout)
+  const dLine = entity.city ? `${entity.city}, a ${formatDate(cert.issued_at)}` : `Expedido el ${formatDate(cert.issued_at)}`;
+  doc.font('Helvetica').fontSize(date.size).fillColor(gray).text(dLine, date.x, date.y, { width: date.w, align: date.align, lineBreak: false });
 
   // QR de validación (sobre blanco, para que se lea en cualquier plantilla)
   doc.save().roundedRect(qrX - 4, qrY - 4, qrSize + 8, qrSize + 8, 4).fill('#ffffff').restore();
@@ -160,7 +154,7 @@ async function drawCert(doc, cert, entity) {
   doc.font('Helvetica').fontSize(7).fillColor(gray).text('Escanea para validar', qrX - 40, qrY + qrSize + 17, { width: qrSize + 80, align: 'center' });
 
   doc.font('Helvetica').fontSize(7).fillColor('#9aa0ab')
-    .text(`Verifica la autenticidad en ${certUrl(cert.code)}`, x1, H - 64, { width: bw, align: left ? 'left' : 'center' });
+    .text(`Verifica la autenticidad en ${certUrl(cert.code)}`, date.x, date.verifyY, { width: date.w, align: date.align, lineBreak: false });
 
 }
 
