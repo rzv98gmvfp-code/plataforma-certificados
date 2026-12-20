@@ -2,7 +2,8 @@
 const { readSheet } = require('read-excel-file/node');
 
 const MAX_ROWS = 2000;
-const EMAIL_RE = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
+const { isEmail } = require('./util');
+const EMAIL_RE = { test: (c) => isEmail(String(c).trim()) };
 const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 

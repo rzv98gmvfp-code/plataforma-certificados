@@ -104,4 +104,8 @@ function shareLinks(cert, entity) {
   };
 }
 
-module.exports = { hoursLabel, SIGNATURE_FONTS, SIGNATURE_COLORS, SIGNATURE_CSS, signatureColor, FONTS_DIR, signatureFont, signaturePath, signatureKind, BASE_URL, esc, formatDate, maskEmail, certUrl, logoPath, hasLogo, shareLinks };
+// Correo válido y seguro para enviar: solo ASCII, sin comillas, <> ni comentarios
+const SAFE_EMAIL = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+const isEmail = (s) => typeof s === 'string' && s.length <= 254 && SAFE_EMAIL.test(s);
+
+module.exports = { SAFE_EMAIL, isEmail, hoursLabel, SIGNATURE_FONTS, SIGNATURE_COLORS, SIGNATURE_CSS, signatureColor, FONTS_DIR, signatureFont, signaturePath, signatureKind, BASE_URL, esc, formatDate, maskEmail, certUrl, logoPath, hasLogo, shareLinks };

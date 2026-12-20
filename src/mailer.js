@@ -3,11 +3,26 @@ const nodemailer = require('nodemailer');
 const fs = require('fs');
 const path = require('path');
 const { renderPdf } = require('./pdf');
-const { esc, certUrl, formatDate, shareLinks, hoursLabel } = require('./util');
+const { certUrl, isEmail } = require('./util');
+const { certificateEmail, bundleEmail } = require('./mail-templates');
 const { DATA_DIR, logEmail } = require('./db');
 
 const OUTBOX = path.join(DATA_DIR, 'outbox');
 const smtpReady = !!process.env.SMTP_HOST;
+
+// Remitente: el nombre de la empresa «vía CertiAval» y la dirección del buzón de CertiAval. Que el nombre y el dominio
+// cuadren evita que los filtros de spam lo traten como suplantación.
+const MAIL_FROM = process.env.MAIL_FROM_ADDRESS || process.env.SMTP_USER || 'no-reply@localhost';
+const fromFor = (entity) => ({ name: entity ? `${String(entity.name).replace(/["<>\r\n]/g, '').slice(0, 60)} vía CertiAval` : 'CertiAval', address: MAIL_FROM });
+
+// Solo direcciones ASCII simples: descarta comillas, <>, comentarios y caracteres Unicode que algunas librerías de
+// correo reinterpretan como otro dominio.
+function safeAddress(addr) {
+  const a = String(addr || '').trim();
+  if (!isEmail(a)) throw new Error(`Dirección de correo no válida: ${a.slice(0, 80)}`);
+  return a;
+}
+const safeReplyTo = (addr) => { try { return addr ? safeAddress(addr) : undefined; } catch { return undefined; } };
 
 const transport = smtpReady
   ? nodemailer.createTransport({
@@ -20,26 +35,11 @@ const transport = smtpReady
 
 async function sendCertificate(cert, entity, to) {
   const pdf = await renderPdf(cert, entity);
-  const url = certUrl(cert.code);
-  const links = shareLinks(cert, entity);
-  const C = entity.color || '#1f3a8a';
-  const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#1b1f2a">
-    <h2 style="color:${C};margin-bottom:4px">¡Felicidades, ${esc(cert.recipient_name)}!</h2>
-    <p>${esc(entity.name)} te ha emitido el ${esc(cert.type.toLowerCase())} <b>${esc(cert.course)}</b>
-       ${cert.hours > 0 ? `(${hoursLabel(cert.hours)}) ` : ''}con fecha ${formatDate(cert.issued_at)}.</p>
-    <p>Folio: <b>${esc(cert.code)}</b>. Adjuntamos tu ${esc(cert.type.toLowerCase())} en PDF.</p>
-    <p><a href="${url}?o=mail" style="background:${C};color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">Ver y validar</a>
-       &nbsp; <a href="${links.linkedinProfile}" style="background:#0a66c2;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">Agregar a LinkedIn</a></p>
-    <p style="font-size:12px;color:#5b6170">Cualquier persona puede verificar su autenticidad escaneando el código QR o en ${url}</p>
-  </div>`;
-  // El nombre visible es el de la entidad; la dirección es la del buzón SMTP (debe coincidir para que el servidor acepte el envío).
-  const fromAddress = process.env.MAIL_FROM_ADDRESS || process.env.SMTP_USER || entity.contact_email || 'no-reply@localhost';
-  const from = `"${entity.name.replace(/"/g, '')}" <${fromAddress}>`;
+  const mail = certificateEmail(cert, entity);
   const info = await transport.sendMail({
-    from, to, replyTo: entity.contact_email || undefined,
-    subject: `Tu ${cert.type.toLowerCase()}: ${cert.course} — ${entity.name}`,
-    text: `¡Felicidades, ${cert.recipient_name}! ${entity.name} te ha emitido el ${cert.type.toLowerCase()} "${cert.course}"${cert.hours > 0 ? ` (${hoursLabel(cert.hours)})` : ''}. Folio ${cert.code}. Verifícalo en ${url}`,
-    html,
+    from: fromFor(entity), to: safeAddress(to), replyTo: safeReplyTo(entity.contact_email),
+    subject: mail.subject, text: mail.text, html: mail.html,
+    headers: { 'Auto-Submitted': 'auto-generated', 'X-Entity-Ref-ID': cert.code },
     attachments: [{ filename: `${cert.type}-${cert.code}.pdf`, content: pdf, contentType: 'application/pdf' }],
   });
   if (!smtpReady) {
@@ -76,23 +76,13 @@ async function sendBundle(certs, entity, to) {
       note = 'Son demasiados para adjuntarlos: descárgalos desde cada enlace o, en el panel de CertiAval, con «Descargar todos».';
     }
   }
-  const C = entity.color || '#1f3a8a';
   const types = [...new Set(certs.map((c) => c.type.toLowerCase()))].map((t) => (certs.length > 1 ? (t.endsWith('a') || t.endsWith('o') ? `${t}s` : `${t}es`) : t)).join(' / ');
   const courses = [...new Set(certs.map((c) => c.course))];
-  const rows = certs.map((c) => `<tr><td style="padding:6px 8px;border-bottom:1px solid #e3e5ea">${esc(c.recipient_name)}</td>
-    <td style="padding:6px 8px;border-bottom:1px solid #e3e5ea"><a href="${certUrl(c.code)}?o=mail">${esc(c.code)}</a></td></tr>`).join('');
-  const html = `<div style="font-family:Arial,sans-serif;max-width:620px;margin:auto;color:#1b1f2a">
-    <h2 style="color:${C};margin-bottom:4px">${certs.length} ${esc(types)} de ${esc(entity.name)}</h2>
-    <p>${esc(courses.join(' · '))}</p>
-    <p>${esc(note)} Cada persona puede verificar el suyo con el código QR o en su enlace.</p>
-    <table style="border-collapse:collapse;width:100%;font-size:14px"><thead><tr><th align="left" style="padding:6px 8px">Titular</th><th align="left" style="padding:6px 8px">Folio</th></tr></thead><tbody>${rows}</tbody></table>
-  </div>`;
-  const fromAddress = process.env.MAIL_FROM_ADDRESS || process.env.SMTP_USER || entity.contact_email || 'no-reply@localhost';
+  const mail = bundleEmail(certs, entity, { types, courses, note });
   const info = await transport.sendMail({
-    from: `"${entity.name.replace(/"/g, '')}" <${fromAddress}>`, to, replyTo: entity.contact_email || undefined,
-    subject: `${certs.length} ${types}: ${courses[0]}${courses.length > 1 ? ' y otros' : ''} — ${entity.name}`,
-    text: `${certs.length} ${types} de ${entity.name}.\n\n${certs.map((c) => `${c.recipient_name}: ${certUrl(c.code)}`).join('\n')}\n\n${note}`,
-    html, attachments,
+    from: fromFor(entity), to: safeAddress(to), replyTo: safeReplyTo(entity.contact_email),
+    subject: `${certs.length} ${types} listos: ${courses[0]}${courses.length > 1 ? ' y otros' : ''}`,
+    text: mail.text, html: mail.html, attachments, headers: { 'Auto-Submitted': 'auto-generated' },
   });
   const mode = smtpReady ? 'smtp' : 'demo';
   if (!smtpReady) {
@@ -106,8 +96,7 @@ async function sendBundle(certs, entity, to) {
 // Aviso interno (p. ej. nueva solicitud de contratación). En modo demo se guarda en data/outbox.
 async function sendNotice({ to, subject, text, replyTo }) {
   if (!to) return { mode: 'skip' };
-  const fromAddress = process.env.MAIL_FROM_ADDRESS || process.env.SMTP_USER || 'no-reply@localhost';
-  const info = await transport.sendMail({ from: `"CertiAval" <${fromAddress}>`, to, replyTo, subject, text });
+  const info = await transport.sendMail({ from: fromFor(null), to: safeAddress(to), replyTo: safeReplyTo(replyTo), subject, text });
   if (!smtpReady) {
     fs.mkdirSync(OUTBOX, { recursive: true });
     fs.writeFileSync(path.join(OUTBOX, `${Date.now()}-aviso.eml`), info.message);

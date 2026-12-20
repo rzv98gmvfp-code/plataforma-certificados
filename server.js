@@ -14,7 +14,7 @@ const { renderPdf, renderPdfMany, qrPng } = require('./src/pdf');
 const { ZipWriter } = require('./src/zip');
 const { sendCertificate, sendBundle, sendNotice, smtpReady } = require('./src/mailer');
 const dlocal = require('./src/dlocal');
-const { BASE_URL, SIGNATURE_FONTS, SIGNATURE_COLORS } = require('./src/util');
+const { BASE_URL, SIGNATURE_FONTS, SIGNATURE_COLORS, isEmail } = require('./src/util');
 const V = require('./src/views');
 const { parseList, TEMPLATE_CSV, MAX_ROWS } = require('./src/importer');
 
@@ -60,7 +60,7 @@ app.post('/contratar', async (req, res) => {
   if (b.website_url) return res.send(V.contact(plans, {}, { ok: true, msg: 'Gracias, te contactaremos pronto.' })); // trampa para bots
   const now = Date.now(); const hits = (leadHits.get(req.ip) || []).filter((t) => now - t < 3600e3);
   if (hits.length >= 5) return res.status(429).send(V.contact(plans, form, { ok: false, msg: 'Demasiadas solicitudes. Intenta en una hora.' }));
-  if (!form.name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) return res.send(V.contact(plans, form, { ok: false, msg: 'Escribe tu nombre y un correo válido.' }));
+  if (!form.name || !isEmail(form.email)) return res.send(V.contact(plans, form, { ok: false, msg: 'Escribe tu nombre y un correo válido.' }));
   if (!b.consent) return res.send(V.contact(plans, form, { ok: false, msg: 'Necesitamos tu consentimiento con el aviso de privacidad para contactarte.' }));
   hits.push(now); leadHits.set(req.ip, hits);
   const lead = D.saveLead(form);
@@ -343,7 +343,7 @@ app.post('/admin/emitir', async (req, res) => {
   const delivery = ['each', 'one', 'none'].includes(b.delivery) ? b.delivery : (b.send ? 'each' : 'none');
   const lines = String(b.recipients || '').split(/\r?\n|\|/).map((l) => l.trim()).filter(Boolean);
   const sendTo = String(b.send_to || '').trim().toLowerCase();
-  const EMAIL = /^[^\s,;@]+@[^\s,;@]+\.[^\s,;@]+$/;
+  const EMAIL = { test: isEmail };
   if (sendTo && !EMAIL.test(sendTo)) return fail(`El correo de envío «${sendTo}» no es válido.`);
   if (delivery === 'one' && !sendTo) return fail('Elegiste enviar todos los documentos juntos: escribe el «Correo de envío».');
   const people = [], bad = [], noEmail = [];
@@ -351,7 +351,8 @@ app.post('/admin/emitir', async (req, res) => {
   for (const l of lines) {
     const m = l.match(/^(.+?)[,;\t]\s*([^\s,;]+@[^\s,;]+\.[^\s,;]+)$/);
     let name, email;
-    if (m) { name = m[1].trim(); email = m[2].toLowerCase(); }
+    if (m && isEmail(m[2])) { name = m[1].trim(); email = m[2].toLowerCase(); }
+    else if (m) { bad.push(`${l} (correo no válido)`); continue; }
     else if (!l.includes('@') && /\p{L}/u.test(l)) {
       name = l.replace(/[,;\t]+$/, '').trim();
       email = sendTo; // sin correo propio: el de envío (o vacío si no se envía nada)
@@ -457,7 +458,7 @@ app.post('/admin/certificados/:id', loadOwnCert, (req, res) => {
   const hours = hoursRaw ? parseInt(hoursRaw, 10) : 0;
   if (!String(b.recipient_name || '').trim() || !String(b.course || '').trim()) return res.redirect(withMsg(back, false, 'Nombre y programa son obligatorios.'));
   const mail = String(b.recipient_email || '').trim();
-  if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return res.redirect(withMsg(back, false, 'Correo no válido.'));
+  if (mail && !isEmail(mail)) return res.redirect(withMsg(back, false, 'Correo no válido.'));
   if (hoursRaw && !(hours >= 1 && hours <= 5000)) return res.redirect(withMsg(back, false, 'Horas entre 1 y 5000, o vacío.'));
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.issued_at || ''))) return res.redirect(withMsg(back, false, 'Fecha no válida.'));
   D.updateCertificate(req.cert.id, { type: ['Diploma', 'Certificado', 'Constancia'].includes(b.type) ? b.type : req.cert.type,
@@ -641,7 +642,7 @@ app.post('/admin/entidades/:id', uploadFiles, (req, res) => {
 });
 
 /* ---------- Usuarios ---------- */
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_RE = { test: isEmail };
 app.get('/admin/usuarios', (req, res) => {
   const users = req.isAdmin ? q.users() : q.usersOf(req.user.entity_id);
   const own = req.isAdmin ? null : q.entity(req.user.entity_id);
@@ -802,7 +803,7 @@ app.post('/admin/pagar', async (req, res) => {
   const doc = String(b.document || '').toUpperCase().replace(/[\s-]/g, '');
   if (!RFC_RE.test(doc)) return res.redirect(withMsg(back, false, 'Escribe un RFC (12 o 13 caracteres) o una CURP (18) válidos. dLocal lo pide para cobrar en México.'));
   const email = String(b.email || '').trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.redirect(withMsg(back, false, 'Escribe un correo válido para el comprobante.'));
+  if (!isEmail(email)) return res.redirect(withMsg(back, false, 'Escribe un correo válido para el comprobante.'));
   const name = String(b.name || '').trim().slice(0, 100) || entity.legal_name || entity.name;
   // Máximo 5 intentos por empresa cada 10 minutos
   const now = Date.now(), hits = (payHits.get(entity.id) || []).filter((t) => now - t < 600e3);

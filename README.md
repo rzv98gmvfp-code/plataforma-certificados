@@ -122,6 +122,8 @@ Al terminar una emisión aparece el mismo botón para bajar el lote recién emit
 
 ## Envío por correo y avance guardado
 
+- Correos en HTML responsivo (`src/mail-templates.js`): tarjeta del documento, botones para verlo, descargarlo y agregarlo a LinkedIn, y versión en texto plano. El remitente es «Empresa vía CertiAval» con la dirección de `SMTP_USER`; las respuestas van al correo de contacto de la empresa. Solo se aceptan direcciones ASCII simples (`isEmail` en `src/util.js`).
+
 En **Emitir**, paso 3, el bloque «Envío por correo» ofrece tres opciones:
 
 - **A cada titular**: un correo por persona. Quien va solo con nombre recibe el suyo en el «Correo de envío».
