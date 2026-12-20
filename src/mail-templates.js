@@ -102,7 +102,7 @@ Agregar a LinkedIn: ${li.linkedinProfile}
 Adjuntamos tu ${type} en PDF. Cualquier persona puede comprobar su autenticidad con el código QR o en el enlace.
 ${entity.contact_email ? `\n¿Algún dato está mal? Responde a este correo.\n` : ''}
 — ${entity.name}, enviado con CertiAval`;
-  return { html: shell({ preheader, entity, accent: C, body, footer }), text, subject: `Tu ${type} de ${cert.course} ya está listo` };
+  return { html: shell({ preheader, entity, accent: C, body, footer }), text, subject: `${entity.name} te entregó tu ${type}: ${cert.course}` };
 }
 
 // Correo agrupado al coordinador: todos los documentos de una emisión

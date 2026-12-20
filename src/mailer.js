@@ -10,10 +10,10 @@ const { DATA_DIR, logEmail } = require('./db');
 const OUTBOX = path.join(DATA_DIR, 'outbox');
 const smtpReady = !!process.env.SMTP_HOST;
 
-// Remitente: el nombre de la empresa «vía CertiAval» y la dirección del buzón de CertiAval. Que el nombre y el dominio
-// cuadren evita que los filtros de spam lo traten como suplantación.
+// Remitente: siempre «CertiAval» con la dirección del buzón de CertiAval (nombre y dominio coinciden, lo que ayuda
+// contra el spam). La empresa emisora va en el asunto y en el cuerpo, y las respuestas le llegan a ella (Reply-To).
 const MAIL_FROM = process.env.MAIL_FROM_ADDRESS || process.env.SMTP_USER || 'no-reply@localhost';
-const fromFor = (entity) => ({ name: entity ? `${String(entity.name).replace(/["<>\r\n]/g, '').slice(0, 60)} vía CertiAval` : 'CertiAval', address: MAIL_FROM });
+const fromFor = () => ({ name: 'CertiAval', address: MAIL_FROM });
 
 // Solo direcciones ASCII simples: descarta comillas, <>, comentarios y caracteres Unicode que algunas librerías de
 // correo reinterpretan como otro dominio.
@@ -81,7 +81,7 @@ async function sendBundle(certs, entity, to) {
   const mail = bundleEmail(certs, entity, { types, courses, note });
   const info = await transport.sendMail({
     from: fromFor(entity), to: safeAddress(to), replyTo: safeReplyTo(entity.contact_email),
-    subject: `${certs.length} ${types} listos: ${courses[0]}${courses.length > 1 ? ' y otros' : ''}`,
+    subject: `${entity.name}: ${certs.length} ${types} listos de ${courses[0]}${courses.length > 1 ? ' y otros' : ''}`,
     text: mail.text, html: mail.html, attachments, headers: { 'Auto-Submitted': 'auto-generated' },
   });
   const mode = smtpReady ? 'smtp' : 'demo';
