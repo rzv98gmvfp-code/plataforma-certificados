@@ -305,7 +305,7 @@ ${results.length ? `<div class="panel"><h2>Emitidos</h2>${resultsDownload(result
   </section>
 
   <section class="panel step" data-tpl-picker>
-    <div class="row between"><h2><span class="step-no">2</span> Diseño <small class="muted">· 50 plantillas</small></h2><span class="pill" data-tpl-label></span></div>
+    <div class="row between"><h2><span class="step-no">2</span> Diseño <small class="muted">· 126 plantillas</small></h2><span class="pill" data-tpl-label></span></div>
     <div class="tpl-preview" data-tpl-preview aria-live="polite"></div>
     <p class="muted tiny">Vista previa con tus datos. El PDF se genera con este mismo diseño. Las firmas que se ven son las predeterminadas de la empresa.</p>
     <details class="nf-details" ${first && first.default_name_font ? 'open' : ''}><summary><b>Letra del nombre del alumno</b> <span class="muted tiny">· opcional</span></summary>

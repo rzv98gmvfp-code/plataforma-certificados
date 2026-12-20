@@ -3,7 +3,7 @@
 const PDFDocument = require('pdfkit');
 const path = require('path');
 const { esc, hoursLabel, formatDate, hasLogo, SIGNATURE_FONTS, FONTS_DIR, signatureFont, signatureKind, signatureColor } = require('./util');
-const { BODY_DY, leadText, resolveTemplate, decoSvg, W, H, LAYOUTS, PALETTES, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, NAME_FONTS, nameFontKey, nameTop, footerLayout, sigScale } = require('./templates');
+const { derivedCss, BODY_DY, leadText, resolveTemplate, decoSvg, W, H, LAYOUTS, PALETTES, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, NAME_FONTS, nameFontKey, nameTop, footerLayout, sigScale } = require('./templates');
 
 // Documento solo para medir textos con las mismas fuentes del PDF
 const meter = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 0 });
@@ -58,11 +58,13 @@ function certificateArt(cert, entity, { signers = [], templateId, qrSrc } = {}) 
     return `<div class="c-sig" ${box(x, sigY - 4 - markH, w)}><div class="sig-mark" style="height:${u(markH)}">${signatureMark(s, w)}</div>
       <span class="c-line"></span><b style="font-size:${u(11)}">${esc(s.signer_name || entity.name)}</b><small style="font-size:${u(9.5)}">${esc(s.signer_title || '')}</small></div>`;
   }).join('');
-  const dateTxt = [entity.city ? esc(entity.city) : '', formatDate(cert.issued_at)].filter(Boolean).join('<br>');
-  const date = `<div class="c-t c-muted c-date" ${box(D.x, D.y, D.w, `font-size:${u(D.size)};line-height:1.2;text-align:${D.align};white-space:nowrap`)}>${dateTxt}</div>`;
+  const dTxt = formatDate(cert.issued_at);
+  const dSize = fit('Times-Italic', dTxt, 15, D.w - 6, 9).size;
+  const date = `<div class="c-sig c-date" ${box(D.x, sigY - 4 - 58, D.w)}><div class="sig-mark" style="height:${u(58)}"><span class="date-val" style="font-size:${u(dSize)};margin-bottom:${u(4)}">${esc(dTxt)}</span></div>
+      <span class="c-line"></span><b style="font-size:${u(11)};white-space:nowrap">Fecha de expedición</b>${entity.city ? `<small style="font-size:${u(9.5)}">${esc(entity.city)}</small>` : ''}</div>`;
   const qr = qrSrc || `/v/${encodeURIComponent(cert.code)}/qr.png`;
 
-  const vars = `--u:calc(100cqw / ${W});--p:${K.p};--a:${K.a};--bg:${K.bg};--ink:${K.ink};--muted:${K.muted}`;
+  const vars = `--u:calc(100cqw / ${W});--p:${K.p};--a:${K.a};--bg:${K.bg};--ink:${K.ink};--muted:${K.muted};${derivedCss}`;
   const titleSize = T.title === 'display' ? 34 : 32;
   return `<div class="cert tpl tpl-${T.layout}${T.brand ? ' pal-marca' : ''}" style="${vars}" data-template="${T.id}">
   ${decoSvg(T)}
@@ -84,7 +86,7 @@ function certificateArt(cert, entity, { signers = [], templateId, qrSrc } = {}) 
 </div>`;
 }
 
-// Galería de las 50 plantillas, con datos de muestra y el logo y las firmas de la empresa
+// Galería de todas las plantillas, con datos de muestra y el logo y las firmas de la empresa
 function templateGallery(entity, signers, selected) {
   const sel = isTemplate(selected) ? selected : (isTemplate(entity.default_template) ? entity.default_template : DEFAULT_TEMPLATE);
   const sample = { code: `${entity.prefix || 'XX'}-${new Date().getFullYear()}-MUESTRA1`, type: 'Diploma', recipient_name: 'Nombre del titular',
@@ -95,7 +97,7 @@ function templateGallery(entity, signers, selected) {
     <span class="tpl-name"><b>${esc(t.layoutName)}</b> <i class="dot" style="background:${t.palette === 'marca' ? esc(entity.color || '#1f3a8a') : PALETTES.find((x) => x.id === t.palette).p}"></i> ${esc(t.paletteName)}</span>
   </label>`).join('');
   return `<div class="tpl-filters" role="group" aria-label="Filtrar plantillas">
-    <div class="chips" data-filter="layout"><button type="button" class="chip on" data-v="">Todas <small>50</small></button>${LAYOUTS.map((l) => `<button type="button" class="chip" data-v="${l.id}" title="${esc(l.desc)}">${esc(l.name)}</button>`).join('')}</div>
+    <div class="chips" data-filter="layout"><button type="button" class="chip on" data-v="">Todas <small>${TEMPLATES.length}</small></button>${LAYOUTS.map((l) => `<button type="button" class="chip" data-v="${l.id}" title="${esc(l.desc)}">${esc(l.name)}</button>`).join('')}</div>
     <div class="chips" data-filter="palette"><button type="button" class="chip on" data-v="">Todas las paletas</button>${PALETTES.map((p) => `<button type="button" class="chip" data-v="${p.id}"><i class="dot" style="background:${p.brand ? esc(entity.color || '#1f3a8a') : p.p}"></i><i class="dot" style="background:${p.brand ? esc(entity.accent_color || '#c9a227') : p.a}"></i> ${esc(p.name)}</button>`).join('')}</div>
   </div>
   <div class="tpl-grid">${thumbs}</div>`;

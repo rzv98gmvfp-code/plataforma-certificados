@@ -1,8 +1,11 @@
-// Catálogo de plantillas: 10 diseños × 5 paletas = 50 plantillas.
+// Catálogo de plantillas: 18 diseños × 7 paletas = 126 plantillas.
 // Cada diseño se describe con trazos SVG en el espacio de la hoja A4 horizontal (842 × 595 puntos),
 // así el PDF (pdfkit) y la vista web (SVG) dibujan exactamente lo mismo.
 // Los colores de los trazos son fichas ('p' principal, 'a' acento, 'ink', 'bg', 'white') que se resuelven
 // por paleta; en la web se usan variables CSS para poder cambiar la paleta de marca al vuelo.
+// Fichas derivadas: 'a2' acento claro, 'a3' acento oscuro, 'p2' principal oscuro, 'p3' tinte muy claro del principal.
+// Un trazo puede llevar degradado: grad: [x1, y1, x2, y2] (coordenadas de la hoja) y gtype 'metal' (brillo metálico
+// del acento) o 'deep' (principal → principal oscuro). rule: 'evenodd' permite marcos huecos.
 
 const W = 842, H = 595;
 // Bloque de texto (tipo, nombre, programa): baja BODY_DY puntos para dejar aire bajo el logo
@@ -14,7 +17,21 @@ const PALETTES = [
   { id: 'esmeralda', name: 'Esmeralda', p: '#065f46', a: '#c9a227' },
   { id: 'borgona', name: 'Borgoña', p: '#7a1f2b', a: '#c0883e' },
   { id: 'grafito', name: 'Grafito y turquesa', p: '#1f2937', a: '#0d9488' },
+  { id: 'marino-oro', name: 'Marino y oro', p: '#132a4a', a: '#c99a3c' },
+  { id: 'negro-oro', name: 'Negro y oro', p: '#1c1c1e', a: '#b8913a' },
 ];
+
+// Mezcla de colores igual a color-mix(in srgb, c1 t, c2) de CSS (la web usa color-mix con los mismos porcentajes)
+function mix(c1, c2, t) {
+  const h = (c) => { c = c.replace('#', ''); if (c.length === 3) c = c.replace(/./g, '$&$&'); return [0, 2, 4].map((i) => parseInt(c.slice(i, i + 2), 16)); };
+  const a = h(c1), b = h(c2);
+  return `#${a.map((v, i) => Math.round(v * t + b[i] * (1 - t)).toString(16).padStart(2, '0')).join('')}`;
+}
+const DERIVED = { a2: ['a', '#ffffff', 0.5], a3: ['a', '#000000', 0.72], p2: ['p', '#000000', 0.62], p3: ['p', '#ffffff', 0.08] };
+const GRADS = {
+  metal: [[0, 'a3'], [0.32, 'a2'], [0.55, 'a'], [0.78, 'a2'], [1, 'a3']],
+  deep: [[0, 'p'], [1, 'p2']],
+};
 
 const rect = (x, y, w, h) => `M${x} ${y} H${x + w} V${y + h} H${x} Z`;
 const rrect = (x, y, w, h, r) => `M${x + r} ${y} H${x + w - r} Q${x + w} ${y} ${x + w} ${y + r} V${y + h - r} Q${x + w} ${y + h} ${x + w - r} ${y + h} H${x + r} Q${x} ${y + h} ${x} ${y + h - r} V${y + r} Q${x} ${y} ${x + r} ${y} Z`;
@@ -45,11 +62,87 @@ function diamondBand(inset, step = 19, s = 4.2) {
   return d;
 }
 
+// Generador pseudoaleatorio fijo (las plantillas se ven siempre igual)
+function rng(seed) { let x = seed; return () => ((x = (x * 16807) % 2147483647) / 2147483647); }
+const f1 = (n) => +n.toFixed(1);
+// Líneas onduladas finas (efecto guilloche, como en billetes y documentos de seguridad)
+function waves({ x0 = 0, x1 = W, y, amp, len, n, dy = 0, phase = 0.55, step = 6 }) {
+  let d = '';
+  for (let k = 0; k < n; k++) {
+    for (let x = x0; x <= x1 + 0.1; x += step) {
+      const yy = y + k * dy + amp * Math.sin((x / len) * 2 * Math.PI + k * phase);
+      d += `${x === x0 ? 'M' : 'L'}${f1(x)} ${f1(yy)} `;
+    }
+  }
+  return d;
+}
+function vwaves({ x, y0 = 0, y1 = H, amp, len, n, dx = 0, phase = 0.55, step = 6 }) {
+  let d = '';
+  for (let k = 0; k < n; k++) {
+    for (let y = y0; y <= y1 + 0.1; y += step) {
+      const xx = x + k * dx + amp * Math.sin((y / len) * 2 * Math.PI + k * phase);
+      d += `${y === y0 ? 'M' : 'L'}${f1(xx)} ${f1(y)} `;
+    }
+  }
+  return d;
+}
+// Roseta guilloche (hipotrocoide) para marcas de agua
+function rosette(cx, cy, R, r, dd, turns = 1, steps = 900) {
+  let d = '';
+  for (let i = 0; i <= steps; i++) {
+    const t = (i / steps) * 2 * Math.PI * turns;
+    const x = cx + (R - r) * Math.cos(t) + dd * Math.cos(((R - r) / r) * t);
+    const y = cy + (R - r) * Math.sin(t) - dd * Math.sin(((R - r) / r) * t);
+    d += `${i ? 'L' : 'M'}${f1(x)} ${f1(y)} `;
+  }
+  return d;
+}
+// Malla de triángulos (low poly) con puntos desplazados al azar de forma fija
+function mesh(seed, cols = 13, rows = 10) {
+  const r = rng(seed), P = [];
+  for (let j = 0; j <= rows; j++) {
+    P.push([]);
+    for (let i = 0; i <= cols; i++) {
+      const edgeX = i === 0 || i === cols, edgeY = j === 0 || j === rows;
+      P[j].push([(i * W) / cols + (edgeX ? 0 : (r() - 0.5) * 50), (j * H) / rows + (edgeY ? 0 : (r() - 0.5) * 40)]);
+    }
+  }
+  let d = '';
+  const seg = (a, b) => { d += `M${f1(a[0])} ${f1(a[1])} L${f1(b[0])} ${f1(b[1])} `; };
+  for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
+    if (i < cols) seg(P[j][i], P[j][i + 1]);
+    if (j < rows) seg(P[j][i], P[j + 1][i]);
+    if (i < cols && j < rows) (i + j) % 2 ? seg(P[j][i], P[j + 1][i + 1]) : seg(P[j][i + 1], P[j + 1][i]);
+  }
+  return d;
+}
+// Medalla con borde ondulado, listones y estrella (en cx, cy)
+function medal(cx, cy, R, { tails = true } = {}) {
+  const teeth = 28;
+  let edge = '';
+  for (let i = 0; i <= teeth * 2; i++) {
+    const ang = (i * Math.PI) / teeth, rad = i % 2 ? R * 0.9 : R;
+    edge += `${i ? 'L' : 'M'}${f1(cx + rad * Math.cos(ang))} ${f1(cy + rad * Math.sin(ang))} `;
+  }
+  const g = [cx - R, cy - R, cx + R, cy + R];
+  return [
+    ...(tails ? [
+      { d: `M${cx - R * 0.62} ${cy + R * 0.4} L${cx - R * 0.95} ${cy + R * 2.05} L${cx - R * 0.55} ${cy + R * 1.75} L${cx - R * 0.3} ${cy + R * 2.15} L${cx - R * 0.05} ${cy + R * 0.6} Z`, fill: 'p2' },
+      { d: `M${cx + R * 0.62} ${cy + R * 0.4} L${cx + R * 0.95} ${cy + R * 2.05} L${cx + R * 0.55} ${cy + R * 1.75} L${cx + R * 0.3} ${cy + R * 2.15} L${cx + R * 0.05} ${cy + R * 0.6} Z`, fill: 'p' },
+    ] : []),
+    { d: `${edge}Z`, fill: 'a', grad: g, gtype: 'metal' },
+    { d: circle(cx, cy, R * 0.74), fill: 'a3' },
+    { d: circle(cx, cy, R * 0.66), fill: 'a', grad: [cx + R, cy - R, cx - R, cy + R], gtype: 'metal' },
+    { d: circle(cx, cy, R * 0.58), stroke: 'white', sw: 0.8, op: 0.7 },
+    { d: star(cx, cy, R * 0.36, R * 0.15), fill: 'white' },
+  ];
+}
+
 // Fuentes: título ('sans' | 'display' | 'serif') y nombre del titular ('serif' | 'playfair' | 'sans' | 'script')
 const LAYOUTS = [
   {
     id: 'clasico', name: 'Clásico', desc: 'Marco doble con esquinas',
-    title: 'sans', nameFont: 'serif',
+    title: 'sans', nameFont: 'serif', inset: 48,
     deco: () => [
       { d: rect(18, 18, W - 36, H - 36), stroke: 'p', sw: 5 },
       { d: rect(30, 30, W - 60, H - 60), stroke: 'p', sw: 0.8 },
@@ -59,7 +152,7 @@ const LAYOUTS = [
   },
   {
     id: 'elegante', name: 'Elegante', desc: 'Filetes finos y nombre caligráfico',
-    title: 'display', nameFont: 'script', bg: '#fffdf7',
+    title: 'display', nameFont: 'script', bg: '#fffdf7', inset: 52,
     deco: () => [
       { d: rect(22, 22, W - 44, H - 44), stroke: 'a', sw: 1.4 },
       { d: rect(30, 30, W - 60, H - 60), stroke: 'a', sw: 0.6 },
@@ -70,10 +163,10 @@ const LAYOUTS = [
   },
   {
     id: 'moderno', name: 'Moderno', desc: 'Banda lateral y texto alineado a la izquierda',
-    title: 'sans', nameFont: 'playfair', x1: 250, x2: 790, align: 'left',
+    title: 'sans', nameFont: 'playfair', x1: 250, x2: 790, align: 'left', inset: 40,
     deco: () => [
-      { d: rect(0, 0, 200, H), fill: 'p' },
-      { d: rect(200, 0, 8, H), fill: 'a' },
+      { d: rect(0, 0, 200, H), fill: 'p', grad: [0, 0, 200, H], gtype: 'deep' },
+      { d: rect(200, 0, 8, H), fill: 'a', grad: [200, 0, 208, H], gtype: 'metal' },
       { d: circle(100, 470, 72), fill: 'white', op: 0.07 },
       { d: circle(150, 90, 46), fill: 'white', op: 0.06 },
       { d: circle(40, 300, 26), fill: 'a', op: 0.5 },
@@ -81,19 +174,18 @@ const LAYOUTS = [
   },
   {
     id: 'minimal', name: 'Minimalista', desc: 'Mucho aire y una línea de color',
-    title: 'sans', titleInk: true, nameFont: 'sans', nameColor: 'p',
+    title: 'sans', titleInk: true, nameFont: 'sans', nameColor: 'p', inset: 40,
     deco: () => [
       { d: rect(0, 0, W, 10), fill: 'p' },
-      { d: rect(0, 10, 280, 4), fill: 'a' },
-      { d: 'M70 540 H772', stroke: 'ink', sw: 0.6, op: 0.15 },
+      { d: rect(0, 10, 280, 4), fill: 'a', grad: [0, 10, 280, 14], gtype: 'metal' },
     ],
   },
   {
     id: 'ejecutivo', name: 'Ejecutivo', desc: 'Cabecera de color con el logo al frente',
-    title: 'sans', nameFont: 'serif',
+    title: 'sans', nameFont: 'serif', inset: 40,
     deco: () => [
-      { d: rect(0, 0, W, 92), fill: 'p' },
-      { d: rect(0, 92, W, 5), fill: 'a' },
+      { d: rect(0, 0, W, 92), fill: 'p', grad: [0, 0, W, 92], gtype: 'deep' },
+      { d: rect(0, 92, W, 5), fill: 'a', grad: [0, 92, W, 97], gtype: 'metal' },
       { d: rrect(W / 2 - 150, 36, 300, 82, 14), fill: 'white' },
       { d: rrect(W / 2 - 150, 36, 300, 82, 14), stroke: 'ink', sw: 0.6, op: 0.12 },
       { d: rect(0, H - 10, W, 10), fill: 'p' },
@@ -101,7 +193,7 @@ const LAYOUTS = [
   },
   {
     id: 'academico', name: 'Académico', desc: 'Orla de rombos, estilo universitario',
-    title: 'display', nameFont: 'playfair',
+    title: 'display', nameFont: 'playfair', inset: 58,
     deco: () => [
       { d: rect(14, 14, W - 28, H - 28), stroke: 'p', sw: 2.5 },
       { d: diamondBand(28), fill: 'a' },
@@ -111,44 +203,149 @@ const LAYOUTS = [
   },
   {
     id: 'geometrico', name: 'Geométrico', desc: 'Triángulos en esquinas opuestas',
-    title: 'sans', nameFont: 'serif',
+    title: 'sans', nameFont: 'serif', inset: 44,
     deco: () => [
       { d: rect(24, 24, W - 48, H - 48), stroke: 'ink', sw: 0.8, op: 0.14 },
-      { d: 'M0 0 H190 L0 190 Z', fill: 'p' },
-      { d: 'M0 0 H118 L0 118 Z', fill: 'a' },
-      { d: `M${W} ${H} H${W - 112} L${W} ${H - 112} Z`, fill: 'p' },
-      { d: `M${W} ${H} H${W - 70} L${W} ${H - 70} Z`, fill: 'a' },
+      { d: `M${W} 0 H${W - 190} L${W} 190 Z`, fill: 'p', grad: [W - 190, 0, W, 190], gtype: 'deep' },
+      { d: `M${W} 0 H${W - 118} L${W} 118 Z`, fill: 'a', grad: [W - 118, 0, W, 118], gtype: 'metal' },
+      { d: `M0 ${H} H112 L0 ${H - 112} Z`, fill: 'p', grad: [0, H - 112, 112, H], gtype: 'deep' },
+      { d: `M0 ${H} H70 L0 ${H - 70} Z`, fill: 'a', grad: [0, H - 70, 70, H], gtype: 'metal' },
     ],
   },
   {
     id: 'ondas', name: 'Ondas', desc: 'Curvas suaves arriba y abajo',
-    title: 'sans', nameFont: 'playfair',
+    title: 'sans', nameFont: 'playfair', inset: 40,
     deco: () => [
-      { d: `M0 0 H${W} V30 C640 70 420 0 210 34 C120 48 50 40 0 28 Z`, fill: 'p' },
-      { d: `M0 0 H${W} V16 C650 50 430 -6 210 20 C120 32 50 24 0 14 Z`, fill: 'a', op: 0.9 },
+      { d: `M0 0 H${W} V30 C640 70 420 0 210 34 C120 48 50 40 0 28 Z`, fill: 'p', grad: [0, 0, W, 60], gtype: 'deep' },
+      { d: `M0 0 H${W} V16 C650 50 430 -6 210 20 C120 32 50 24 0 14 Z`, fill: 'a', grad: [0, 0, W, 40], gtype: 'metal' },
       { d: `M0 ${H} V580 C220 560 420 598 620 576 C720 566 800 572 ${W} 578 V${H} Z`, fill: 'p' },
       { d: `M0 ${H} V588 C220 574 420 600 620 586 C720 580 800 584 ${W} 588 V${H} Z`, fill: 'a', op: 0.8 },
     ],
   },
   {
     id: 'liston', name: 'Listón', desc: 'Listón con medalla a un costado',
-    title: 'display', nameFont: 'serif', x1: 150, x2: 790,
+    title: 'display', nameFont: 'serif', x1: 150, x2: 790, inset: 48,
     deco: () => [
       { d: rect(26, 26, W - 52, H - 52), stroke: 'p', sw: 1.2 },
-      { d: 'M64 0 H116 V214 L90 194 L64 214 Z', fill: 'p' },
+      { d: 'M64 0 H116 V214 L90 194 L64 214 Z', fill: 'p', grad: [64, 0, 116, 0], gtype: 'deep' },
       { d: 'M74 0 H106 V200', stroke: 'white', sw: 0.8, op: 0.35 },
-      { d: circle(90, 150, 38), fill: 'a' },
-      { d: circle(90, 150, 30), stroke: 'white', sw: 1.4 },
-      { d: star(90, 150, 15, 6.5), fill: 'white' },
+      ...medal(90, 150, 40, { tails: false }),
     ],
   },
   {
     id: 'galeria', name: 'Galería', desc: 'Marco ancho de color, como cuadro',
-    title: 'sans', nameFont: 'playfair',
+    title: 'sans', nameFont: 'playfair', inset: 52,
     deco: () => [
-      { d: rect(0, 0, W, H), fill: 'p' },
-      { d: rect(34, 34, W - 68, H - 68), fill: 'bg' },
-      { d: rect(46, 46, W - 92, H - 92), stroke: 'a', sw: 1 },
+      { d: rect(0, 0, W, H), fill: 'p', grad: [0, 0, W, H], gtype: 'deep' },
+      { d: rect(28, 28, W - 56, H - 56), fill: 'bg' },
+      { d: rect(38, 38, W - 76, H - 76), stroke: 'a', sw: 1 },
+    ],
+  },
+  // ---------- Diseños modernos ----------
+  {
+    id: 'ola', name: 'Ola y medalla', desc: 'Onda de color, listón vertical y medalla dorada',
+    title: 'display', nameFont: 'script', x1: 160, x2: 790, inset: 40,
+    deco: () => [
+      { d: waves({ x0: 300, y: 330, amp: 16, len: 210, n: 22, dy: 7, phase: 0.32 }), stroke: 'p', sw: 0.45, op: 0.08 },
+      { d: 'M0 0 H372 C300 34 228 52 150 84 C92 108 42 138 0 176 Z', fill: 'p', grad: [0, 0, 372, 176], gtype: 'deep' },
+      { d: 'M0 176 C42 138 92 108 150 84 C228 52 300 34 372 0 H404 C318 44 240 68 164 98 C100 122 48 156 0 204 Z', fill: 'a', grad: [0, 0, 404, 204], gtype: 'metal' },
+      { d: 'M0 204 C48 156 100 122 164 98 C240 68 318 44 404 0 H412 C326 48 246 74 170 104 C106 128 52 164 0 214 Z', fill: 'p', op: 0.25 },
+      { d: `M0 ${H} V512 C46 540 116 574 230 ${H} Z`, fill: 'p', grad: [0, 512, 230, H], gtype: 'deep' },
+      { d: `M0 512 C46 540 116 574 230 ${H} H252 C130 570 54 532 0 496 Z`, fill: 'a', grad: [0, 496, 252, H], gtype: 'metal' },
+      { d: 'M56 0 H100 V330 H56 Z', fill: 'p2' },
+      { d: 'M60 0 V330 M96 0 V330', stroke: 'a', sw: 1.2 },
+      ...medal(78, 326, 40),
+    ],
+  },
+  {
+    id: 'facetas', name: 'Facetas', desc: 'Marco oscuro con líneas doradas y panel en punta',
+    title: 'sans', nameFont: 'script', inset: 48, bg: '#ffffff',
+    deco: () => [
+      { d: rect(0, 0, W, H), fill: 'p2' },
+      { d: mesh(7), stroke: 'a', sw: 0.7, op: 0.75 },
+      { d: `M26 74 L${W / 2} 26 L${W - 26} 74 V${H - 30} H26 Z`, fill: 'bg' },
+      ...[0, 1, 2, 3].map((k) => ({ d: `M26 ${86 + k * 6} L${W / 2} ${38 + k * 6} L${W - 26} ${86 + k * 6}`, stroke: 'a', sw: 0.6, op: 0.55 })),
+      { d: `M26 74 L${W / 2} 26 L${W - 26} 74 L${W - 26} 79 L${W / 2} 31 L26 79 Z`, fill: 'a', grad: [0, 26, W, 79], gtype: 'metal' },
+      { d: `M26 ${H - 30} H${W - 26} V${H - 35} H26 Z`, fill: 'a', grad: [0, H - 35, W, H - 30], gtype: 'metal' },
+    ],
+  },
+  {
+    id: 'diagonal', name: 'Diagonal', desc: 'Bandas en diagonal, estilo corporativo',
+    title: 'sans', nameFont: 'playfair', inset: 40,
+    deco: () => [
+      { d: `M600 0 H${W} V180 Z`, fill: 'p', grad: [600, 0, W, 180], gtype: 'deep' },
+      { d: `M560 0 H578 L${W} 196 V210 Z`, fill: 'a', grad: [560, 0, W, 210], gtype: 'metal' },
+      { d: `M528 0 H534 L${W} 228 V232 Z`, fill: 'p', op: 0.35 },
+      { d: `M0 ${H - 70} V${H} H94 Z`, fill: 'p', grad: [0, H - 70, 94, H], gtype: 'deep' },
+      { d: `M0 ${H - 96} L130 ${H} H114 L0 ${H - 84} Z`, fill: 'a', grad: [0, H - 96, 130, H], gtype: 'metal' },
+    ],
+  },
+  {
+    id: 'arcos', name: 'Arcos', desc: 'Círculos concéntricos en esquinas opuestas',
+    title: 'sans', nameFont: 'serif', inset: 40,
+    deco: () => [
+      { d: circle(W, 0, 196), fill: 'p3' },
+      { d: circle(W, 0, 168), fill: 'a', grad: [W - 168, 0, W, 168], gtype: 'metal' },
+      { d: circle(W, 0, 160), fill: 'bg' },
+      { d: circle(W, 0, 146), fill: 'p', grad: [W - 146, 0, W, 146], gtype: 'deep' },
+      { d: circle(0, H, 92), fill: 'a', grad: [0, H - 92, 92, H], gtype: 'metal' },
+      { d: circle(0, H, 86), fill: 'bg' },
+      { d: circle(0, H, 76), fill: 'p', grad: [0, H - 76, 76, H], gtype: 'deep' },
+      { d: [0, 1, 2, 3].flatMap((i) => [0, 1, 2].map((j) => circle(56 + i * 14, 52 + j * 14, 2.2))).join(' '), fill: 'a' },
+    ],
+  },
+  {
+    id: 'seguridad', name: 'Seguridad', desc: 'Orla guilloche como en documentos oficiales',
+    title: 'display', nameFont: 'playfair', inset: 56,
+    deco: () => [
+      { d: rosette(W / 2, 300, 170, 61, 92, 61), stroke: 'p', sw: 0.35, op: 0.07 },
+      { d: waves({ y: 25, amp: 6, len: 34, n: 4, phase: 1.57, step: 3 }), stroke: 'p', sw: 0.45, op: 0.55 },
+      { d: waves({ y: H - 25, amp: 6, len: 34, n: 4, phase: 1.57, step: 3 }), stroke: 'p', sw: 0.45, op: 0.55 },
+      { d: vwaves({ x: 25, amp: 6, len: 34, n: 4, phase: 1.57, step: 3 }), stroke: 'p', sw: 0.45, op: 0.55 },
+      { d: vwaves({ x: W - 25, amp: 6, len: 34, n: 4, phase: 1.57, step: 3 }), stroke: 'p', sw: 0.45, op: 0.55 },
+      { d: rect(10, 10, W - 20, H - 20), stroke: 'p', sw: 1.2 },
+      { d: rect(40, 40, W - 80, H - 80), stroke: 'a', sw: 1.6 },
+      { d: rect(44, 44, W - 88, H - 88), stroke: 'p', sw: 0.5 },
+      ...[[40, 40], [W - 40, 40], [40, H - 40], [W - 40, H - 40]].flatMap(([x, y]) => [
+        { d: circle(x, y, 11), fill: 'bg' }, { d: rosette(x, y, 11, 4, 6, 4, 240), stroke: 'a', sw: 0.6 },
+      ]),
+    ],
+  },
+  {
+    id: 'lineas', name: 'Líneas doradas', desc: 'Filetes finos en punta y barra metálica',
+    title: 'sans', nameFont: 'script', inset: 40, bg: '#ffffff',
+    deco: () => [
+      ...[0, 1, 2, 3, 4, 5].map((k) => ({ d: `M0 ${150 + k * 6} L230 ${14 + k * 6} H${W - 230} L${W} ${150 + k * 6}`, stroke: k === 2 ? 'p' : 'a', sw: k === 2 ? 1.4 : 0.6, op: k === 2 ? 1 : 0.8 })),
+      { d: `M0 ${H - 26} H${W} V${H} H0 Z`, fill: 'p', grad: [0, H - 26, W, H], gtype: 'deep' },
+      { d: `M0 ${H - 32} H${W} V${H - 26} H0 Z`, fill: 'a', grad: [0, H - 32, W, H - 26], gtype: 'metal' },
+      { d: `M0 ${H - 37} H${W}`, stroke: 'a', sw: 0.5, op: 0.6 },
+    ],
+  },
+  {
+    id: 'tech', name: 'Tecnológico', desc: 'Trazos de circuito y puntos, ideal para cursos técnicos',
+    title: 'sans', nameFont: 'sans', nameColor: 'p', inset: 40,
+    deco: () => [
+      { d: rect(0, 0, 8, H), fill: 'p', grad: [0, 0, 8, H], gtype: 'deep' },
+      { d: 'M8 60 H64 L94 90 H170 M8 96 H40 L74 130 V196 M60 8 V36 L96 72 H218 M8 150 H26 L46 170 V250 M120 8 V30 H250', stroke: 'p', sw: 1.2, op: 0.55 },
+      { d: [[170, 90], [74, 196], [218, 72], [46, 250], [250, 30]].map(([x, y]) => circle(x, y, 4)).join(' '), fill: 'a' },
+      { d: [[170, 90], [74, 196], [218, 72], [46, 250], [250, 30]].map(([x, y]) => circle(x, y, 1.6)).join(' '), fill: 'bg' },
+      { d: `M${W - 8} 120 H${W - 60} L${W - 90} 90 H${W - 170} M${W - 8} 160 H${W - 40} L${W - 70} 190 V250 M${W - 120} 8 V40 H${W - 250}`, stroke: 'p', sw: 1.2, op: 0.55 },
+      { d: [[W - 170, 90], [W - 70, 250], [W - 250, 40]].map(([x, y]) => circle(x, y, 4)).join(' '), fill: 'a' },
+      { d: [0, 1, 2, 3, 4, 5].flatMap((i) => [0, 1, 2, 3].map((j) => circle(W - 40 - i * 12, 290 + j * 12, 1.6))).join(' '), fill: 'p', op: 0.35 },
+      { d: `M8 ${H - 70} H40 L70 ${H - 40} H180`, stroke: 'p', sw: 1.2, op: 0.4 },
+      { d: rect(W - 8, 0, 8, H), fill: 'a', grad: [W - 8, 0, W, H], gtype: 'metal' },
+    ],
+  },
+  {
+    id: 'premium', name: 'Marco dorado', desc: 'Marco metálico ancho con esquinas de color',
+    title: 'display', nameFont: 'cinzel', inset: 52,
+    deco: () => [
+      { d: `${rect(14, 14, W - 28, H - 28)} ${rect(28, 28, W - 56, H - 56)}`, fill: 'a', grad: [0, 0, W, H], gtype: 'metal', rule: 'evenodd' },
+      { d: rect(36, 36, W - 72, H - 72), stroke: 'p', sw: 0.8 },
+      ...[[14, 14], [W - 42, 14], [14, H - 42], [W - 42, H - 42]].flatMap(([x, y]) => [
+        { d: rect(x, y, 28, 28), fill: 'p' },
+        { d: `M${x + 14} ${y + 6} L${x + 22} ${y + 14} L${x + 14} ${y + 22} L${x + 6} ${y + 14} Z`, fill: 'a', grad: [x, y, x + 28, y + 28], gtype: 'metal' },
+      ]),
     ],
   },
 ];
@@ -167,19 +364,33 @@ function resolveTemplate(id, entity = {}) {
   const p = P.brand ? (entity.color || '#1f3a8a') : P.p;
   const a = P.brand ? (entity.accent_color || '#c9a227') : P.a;
   const colors = { p, a, ink: '#1b1f2a', muted: '#5b6170', bg: L.bg || '#fffdf8', white: '#ffffff' };
+  for (const [k, [base, other, t]] of Object.entries(DERIVED)) colors[k] = mix(colors[base], other, t);
   return {
     ...t, colors, brand: !!P.brand,
     deco: L.deco(), x1: L.x1 || 90, x2: L.x2 || W - 90, align: L.align || 'center',
-    title: L.title, titleInk: !!L.titleInk, nameFont: L.nameFont, nameColor: L.nameColor || 'ink',
+    title: L.title, titleInk: !!L.titleInk, nameFont: L.nameFont, nameColor: L.nameColor || 'ink', inset: L.inset || 44,
   };
 }
 
 // Capa SVG para la web: mismos trazos, colores como variables CSS (--p, --a…) para cambiar la paleta al vuelo
+let gradSeq = 0;
 function decoSvg(spec) {
   const paint = (k) => (k === 'white' ? '#fff' : `var(--${k})`);
-  const paths = spec.deco.map((x) => `<path d="${x.d}" style="${x.fill ? `fill:${paint(x.fill)}` : 'fill:none'};${x.stroke ? `stroke:${paint(x.stroke)};stroke-width:${x.sw || 1}` : ''}${x.op != null ? `;opacity:${x.op}` : ''}"/>`).join('');
-  return `<svg class="cert-bg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><rect width="${W}" height="${H}" style="fill:var(--bg)"/>${paths}</svg>`;
+  let defs = '';
+  const paths = spec.deco.map((x) => {
+    let fill = x.fill ? paint(x.fill) : 'none';
+    if (x.fill && x.grad) {
+      const id = `g${(++gradSeq).toString(36)}`;
+      const [x1, y1, x2, y2] = x.grad;
+      defs += `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${GRADS[x.gtype || 'metal'].map(([o, c]) => `<stop offset="${o}" style="stop-color:${paint(c)}"/>`).join('')}</linearGradient>`;
+      fill = `url(#${id})`;
+    }
+    return `<path d="${x.d}" style="fill:${fill};${x.rule ? 'fill-rule:evenodd;' : ''}${x.stroke ? `stroke:${paint(x.stroke)};stroke-width:${x.sw || 1}` : ''}${x.op != null ? `;opacity:${x.op}` : ''}"/>`;
+  }).join('');
+  return `<svg class="cert-bg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${defs ? `<defs>${defs}</defs>` : ''}<rect width="${W}" height="${H}" style="fill:var(--bg)"/>${paths}</svg>`;
 }
+// Variables CSS de los colores derivados (mismas mezclas que DERIVED)
+const derivedCss = Object.entries(DERIVED).map(([k, [base, other, t]]) => `--${k}:color-mix(in srgb,var(--${base}) ${t * 100}%,${other})`).join(';');
 
 
 // ---------- Letra del nombre del titular ----------
@@ -206,20 +417,28 @@ const nameFontKey = (cert, T) => (isNameFont(cert && cert.name_font) ? cert.name
 // Posición vertical del nombre según la letra y el tamaño final
 const nameTop = (nf, size) => BODY_DY + (nf.script ? 198 + (nf.base - size) / 2 + (44 - nf.base) / 2 : 204 + (36 - size) / 2);
 
-// ---------- Pie del documento: firmas, fecha y QR ----------
-// El QR va en la esquina inferior derecha; las firmas usan el espacio de la izquierda.
+// ---------- Pie del documento: fecha, firmas y QR ----------
+// El QR va en la esquina inferior derecha, lo más abajo que permite el marco de cada diseño (inset).
+// A su izquierda, en una misma línea: la casilla de la fecha y luego las firmas (1 o 2).
 function footerLayout(T, count) {
   const left = T.align === 'left';
+  const inset = T.inset || 44;
   const sigY = H - 128;
   const qrSize = 84;
-  const qrX = W - 66 - qrSize; // 692: pegado al margen derecho, dentro de los marcos de todas las plantillas
-  const qrY = H - 111 - qrSize; // 400: deja espacio abajo para folio, leyenda y fecha
-  const start = Math.max(70, T.x1 - 20);
-  const room = qrX - 36 - start; // espacio libre a la izquierda del QR
-  const w2 = Math.min(230, (room - 30) / 2);
-  const slots = count >= 2 ? [[start, w2], [start + w2 + 30, w2]] : [[left ? start : start + 40, 230]];
-  // Fecha: debajo del QR (bajo el folio), centrada; la ciudad en una línea y la fecha en otra
-  const date = { x: qrX + qrSize / 2 - 80, y: qrY + qrSize + 29, w: 160, size: 9, align: 'center' };
+  const qrX = W - inset - 4 - qrSize; // el recuadro blanco del QR termina en W - inset
+  const qrY = H - inset - 30 - qrSize; // folio y leyenda debajo, sin tocar el marco
+  const start = Math.max(64, T.x1 - 20);
+  const room = qrX - 28 - start; // espacio libre a la izquierda del QR
+  const n = count >= 2 ? 2 : 1;
+  const gap = room < 500 ? 18 : 26;
+  const dw = Math.round(Math.min(160, room * 0.27));
+  const sw = Math.floor(Math.min(n === 2 ? 215 : 240, (room - dw - gap * n) / n));
+  const total = dw + n * (sw + gap);
+  let x = left ? start : start + Math.max(0, (room - total) / 2);
+  const date = { x, w: dw };
+  x += dw + gap;
+  const slots = [];
+  for (let i = 0; i < n; i++) { slots.push([x, sw]); x += sw + gap; }
   return { sigY, qrSize, qrX, qrY, slots, date };
 }
 // Tamaño de la firma: 60 % a 160 % (100 = normal)
@@ -233,4 +452,4 @@ const cleanLead = (t) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 11
 // Texto guardado en el documento; si no tiene, el de siempre
 const leadText = (cert) => cleanLead(cert && cert.lead_text) || DEFAULT_LEAD;
 
-module.exports = { BODY_DY, DEFAULT_LEAD, LEAD_SUGGESTIONS, cleanLead, leadText, NAME_FONTS, isNameFont, nameFontKey, nameTop, footerLayout, sigScale, W, H, PALETTES, LAYOUTS, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, resolveTemplate, decoSvg };
+module.exports = { derivedCss, mix, GRADS, BODY_DY, DEFAULT_LEAD, LEAD_SUGGESTIONS, cleanLead, leadText, NAME_FONTS, isNameFont, nameFontKey, nameTop, footerLayout, sigScale, W, H, PALETTES, LAYOUTS, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, resolveTemplate, decoSvg };

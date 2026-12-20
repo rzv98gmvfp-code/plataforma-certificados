@@ -4,7 +4,7 @@ const QRCode = require('qrcode');
 const path = require('path');
 const { signersFor } = require('./db');
 const { hoursLabel, formatDate, certUrl, logoPath, hasLogo, SIGNATURE_FONTS, FONTS_DIR, signatureFont, signaturePath, signatureKind, signatureColor } = require('./util');
-const { BODY_DY, leadText, resolveTemplate, NAME_FONTS, nameFontKey, nameTop, footerLayout, sigScale } = require('./templates');
+const { GRADS, BODY_DY, leadText, resolveTemplate, NAME_FONTS, nameFontKey, nameTop, footerLayout, sigScale } = require('./templates');
 
 async function qrPng(code, color = '#111111') {
   // ?o=qr permite contar en el tablero cuántas consultas llegan por escanear el QR
@@ -55,8 +55,14 @@ async function drawCert(doc, cert, entity) {
   for (const x of T.deco) {
     doc.save();
     doc.path(x.d);
-    if (x.fill) doc.fillOpacity(x.op ?? 1).fill(col(x.fill));
-    else doc.lineWidth(x.sw || 1).strokeOpacity(x.op ?? 1).stroke(col(x.stroke));
+    if (x.fill) {
+      let paint = col(x.fill);
+      if (x.grad) { // degradado (brillo metálico o principal profundo), mismas paradas que la web
+        paint = doc.linearGradient(...x.grad);
+        for (const [o, c] of GRADS[x.gtype || 'metal']) paint.stop(o, col(c));
+      }
+      doc.fillOpacity(x.op ?? 1).fill(paint, x.rule === 'evenodd' ? 'even-odd' : 'non-zero');
+    } else doc.lineWidth(x.sw || 1).strokeOpacity(x.op ?? 1).stroke(col(x.stroke));
     doc.restore();
   }
 
@@ -137,10 +143,15 @@ async function drawCert(doc, cert, entity) {
   if (signers.length) signers.slice(0, 2).forEach((sig, i) => drawSigner(sig, ...slots[i]));
   else drawSigner({ signer_name: entity.name, signer_title: '', signature_mode: 'none' }, ...slots[0]);
 
-  // Fecha debajo del QR (ver footerLayout)
-  doc.font('Helvetica').fontSize(date.size).fillColor(gray);
-  [entity.city, formatDate(cert.issued_at)].filter(Boolean).forEach((line, i) =>
-    doc.text(line, date.x, date.y + i * date.size * 1.2, { width: date.w, align: date.align, lineBreak: false }));
+  // Casilla de la fecha, a la izquierda de las firmas: la fecha sobre la línea, la ciudad debajo
+  const dTxt = formatDate(cert.issued_at);
+  let dSize = 15;
+  doc.font('Times-Italic').fontSize(dSize);
+  while (doc.widthOfString(dTxt) > date.w - 6 && dSize > 9) doc.fontSize(--dSize);
+  doc.fillColor(dark).text(dTxt, date.x, sigY - 8 - dSize, { width: date.w, align: 'center', lineBreak: false });
+  doc.moveTo(date.x, sigY).lineTo(date.x + date.w, sigY).lineWidth(0.8).stroke(dark);
+  doc.font('Helvetica-Bold').fontSize(11).fillColor(dark).text('Fecha de expedición', date.x - 10, sigY + 8, { width: date.w + 20, align: 'center', lineBreak: false });
+  if (entity.city) doc.font('Helvetica').fontSize(9.5).fillColor(gray).text(entity.city, date.x, sigY + 23, { width: date.w, align: 'center' });
 
   // QR de validación (sobre blanco, para que se lea en cualquier plantilla)
   doc.save().roundedRect(qrX - 4, qrY - 4, qrSize + 8, qrSize + 8, 4).fill('#ffffff').restore();

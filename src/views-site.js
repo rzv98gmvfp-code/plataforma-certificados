@@ -68,7 +68,7 @@ function landing({ entities, stats, plans }) {
     ['qr', 'QR y folio único', 'Cada documento se verifica al instante desde cualquier celular, sin instalar nada.'],
     ['shield', 'A prueba de alteraciones', 'Una firma digital protege nombre, programa, horas y fecha. Si algo cambia, se detecta.'],
     ['excel', 'Carga masiva', 'Emite a todo un grupo desde Excel o CSV y envía cada documento por correo.'],
-    ['sign', '50 plantillas y firmas', 'Elige entre 50 diseños. Hasta dos firmas: dibujada, escaneada o en 18 estilos de letra.'],
+    ['sign', '126 plantillas y firmas', 'Elige entre 126 diseños, clásicos y modernos. Hasta dos firmas: dibujada, escaneada o en 18 estilos de letra.'],
     ['linkedin', 'Directo a LinkedIn', 'Tus egresados lo agregan a su perfil con un clic, con tu empresa como emisora.'],
     ['profile', 'Perfil público de tu empresa', 'Tus programas, cifras y clientes en una página animada que da confianza.'],
   ];
@@ -239,7 +239,7 @@ function pricing(plans) {
     ['Tu empresa', [['Perfil público animado', () => yes], ['Exportar a CSV', () => yes]]],
   ];
   const included = [
-    ['qr', 'QR y folio único'], ['shield', 'Firma digital anti-alteraciones'], ['excel', 'Carga masiva'], ['sign', '50 plantillas y 2 firmas'],
+    ['qr', 'QR y folio único'], ['shield', 'Firma digital anti-alteraciones'], ['excel', 'Carga masiva'], ['sign', '126 plantillas y 2 firmas'],
     ['mail', 'Envío por correo'], ['linkedin', 'Botón de LinkedIn'], ['profile', 'Perfil público'], ['lock', 'Panel con usuarios'],
   ];
   const featured = plans.findIndex((p) => p.highlighted);
