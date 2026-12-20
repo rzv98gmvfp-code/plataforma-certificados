@@ -463,7 +463,7 @@ app.post('/admin/certificados/:id', loadOwnCert, (req, res) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.issued_at || ''))) return res.redirect(withMsg(back, false, 'Fecha no válida.'));
   D.updateCertificate(req.cert.id, { type: ['Diploma', 'Certificado', 'Constancia'].includes(b.type) ? b.type : req.cert.type,
     recipient_name: String(b.recipient_name).slice(0, 160), recipient_email: String(b.recipient_email), course: String(b.course).slice(0, 200),
-    hours, description: String(b.description || '').slice(0, 160), issued_at: b.issued_at,
+    hours, description: String(b.description || '').slice(0, 220), issued_at: b.issued_at,
     template: isTemplate(b.template) ? b.template : req.cert.template,
     name_font: b.name_font === undefined ? req.cert.name_font : (isNameFont(b.name_font) ? b.name_font : null),
     lead_text: b.lead_text === undefined ? req.cert.lead_text : leadOrNull(b.lead_text) });

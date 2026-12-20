@@ -346,7 +346,7 @@ function issueCertificate({ entity_id, type, recipient_name, recipient_email, co
   const cert = {
     code: newCode(entity.prefix, date.slice(0, 4)), type: type || 'Diploma',
     recipient_name: recipient_name.trim(), recipient_email: recipient_email.trim().toLowerCase(),
-    course: course.trim(), hours: parseInt(hours, 10) > 0 ? parseInt(hours, 10) : 0, description: (description || '').trim() || null, issued_at: date,
+    course: course.trim(), hours: parseInt(hours, 10) > 0 ? parseInt(hours, 10) : 0, description: String(description || '').trim().slice(0, 220) || null, issued_at: date,
   };
   cert.signature = sign(cert, entity);
   const r = db.prepare(`INSERT INTO certificates (code, entity_id, type, recipient_name, recipient_email, course, hours,

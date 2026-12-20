@@ -2,8 +2,8 @@
 // Lo usan la página de verificación, la corrección de documentos y la galería de plantillas.
 const PDFDocument = require('pdfkit');
 const path = require('path');
-const { esc, hoursLabel, formatDate, hasLogo, SIGNATURE_FONTS, FONTS_DIR, signatureFont, signatureKind, signatureColor } = require('./util');
-const { derivedCss, BODY_DY, leadText, resolveTemplate, decoSvg, W, H, LAYOUTS, PALETTES, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, NAME_FONTS, nameFontKey, nameTop, footerLayout, sigScale } = require('./templates');
+const { esc, certUrl, hoursLabel, formatDate, hasLogo, SIGNATURE_FONTS, FONTS_DIR, signatureFont, signatureKind, signatureColor } = require('./util');
+const { TYPO, derivedCss, leadText, resolveTemplate, decoSvg, W, H, LAYOUTS, PALETTES, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, NAME_FONTS, nameFontKey, nameTop, footerLayout, sigScale } = require('./templates');
 
 // Documento solo para medir textos con las mismas fuentes del PDF
 const meter = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 0 });
@@ -24,11 +24,11 @@ const signatureUrl = (s) => `/logos/${encodeURIComponent(s.signature_file)}`;
 // Firma: imagen, texto manuscrito (con rúbrica opcional) o nada
 function signatureMark(s, w) {
   const kind = s.preview_src ? 'image' : signatureKind(s);
-  if (kind === 'image') return `<img class="sig-img" src="${s.preview_src || signatureUrl(s)}" alt="Firma" style="max-height:${u(54 * sigScale(s))};max-width:calc(100% - var(--u) * 12)">`;
+  if (kind === 'image') return `<img class="sig-img" src="${s.preview_src || signatureUrl(s)}" alt="Firma" style="max-height:${u(60 * sigScale(s))};max-width:calc(100% - var(--u) * 12)">`;
   if (kind !== 'generated') return '';
   const key = signatureFont(s);
   const f = SIGNATURE_FONTS[key];
-  const { size, width } = fit(f.file, s.signer_name, f.size * sigScale(s), w - 16, 12);
+  const { size, width } = fit(f.file, s.signer_name, f.size * 1.12 * sigScale(s), w - 16, 12);
   const color = signatureColor(s);
   const flourish = s.signature_flourish
     ? `<svg class="sig-flourish" viewBox="0 0 100 14" preserveAspectRatio="none" style="width:${u(width + 16)};margin-bottom:${u(Math.max(0, sigScale(s) - 1) * 10)}" aria-hidden="true"><path d="M1 8 C 30 15, 70 -2, 99 5" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>` : '';
@@ -43,7 +43,8 @@ function certificateArt(cert, entity, { signers = [], templateId, qrSrc } = {}) 
   const x1 = T.x1, x2 = T.x2, bw = x2 - x1, cx = (x1 + x2) / 2;
   const al = `text-align:${left ? 'left' : 'center'}`;
   const lead = leadText(cert);
-  const leadSize = fit('Helvetica', lead, 13, bw, 9).size;
+  const leadSize = fit('Helvetica', lead, TYPO.lead.size, bw, TYPO.lead.min).size;
+  const cSize = fit('Helvetica-Bold', cert.course, TYPO.course.size, bw, TYPO.course.min).size;
   const nk = nameFontKey(cert, T), NF = NAME_FONTS[nk];
   const nameSize = fit(NF.pdf || NF.file, cert.recipient_name, NF.base, bw, 18).size;
   const nameY = nameTop(NF, nameSize);
@@ -56,31 +57,31 @@ function certificateArt(cert, entity, { signers = [], templateId, qrSrc } = {}) 
     const [x, w] = slots[i];
     const markH = (s.signature_flourish ? 52 : 58) * Math.max(1, sigScale(s));
     return `<div class="c-sig" ${box(x, sigY - 4 - markH, w)}><div class="sig-mark" style="height:${u(markH)}">${signatureMark(s, w)}</div>
-      <span class="c-line"></span><b style="font-size:${u(11)}">${esc(s.signer_name || entity.name)}</b><small style="font-size:${u(9.5)}">${esc(s.signer_title || '')}</small></div>`;
+      <span class="c-line"></span><b style="font-size:${u(12.5)}">${esc(s.signer_name || entity.name)}</b><small style="font-size:${u(10.5)}">${esc(s.signer_title || '')}</small></div>`;
   }).join('');
   const dLine = entity.city ? `${esc(entity.city)}, a ${formatDate(cert.issued_at)}` : `Expedido el ${formatDate(cert.issued_at)}`;
-  const date = `<div class="c-t c-muted c-date" ${box(D.x, D.y, D.w, `font-size:${u(D.size)};text-align:${D.align}`)}>${dLine}</div>`;
+  const date = `<div class="c-t c-date" ${box(D.x, D.y, D.w, `font-size:${u(D.size)};text-align:${D.align};color:#3b4150`)}>${dLine}</div>`;
   const qr = qrSrc || `/v/${encodeURIComponent(cert.code)}/qr.png`;
 
   const vars = `--u:calc(100cqw / ${W});--p:${K.p};--a:${K.a};--bg:${K.bg};--ink:${K.ink};--muted:${K.muted};${derivedCss}`;
-  const titleSize = T.title === 'display' ? 34 : 32;
+  const LG = TYPO.logo, B = TYPO.body;
+  const titleSize = TYPO.title.size[T.title] || 40, titleSp = TYPO.title.spacing[T.title] || 10;
+  const rw = left ? Math.min(bw, TYPO.rule.w + 60) : TYPO.rule.w;
+  const desc = String(cert.description || '').trim().slice(0, B.max);
   return `<div class="cert tpl tpl-${T.layout}${T.brand ? ' pal-marca' : ''}" style="${vars}" data-template="${T.id}">
   ${decoSvg(T)}
-  <div class="c-logo" ${box(left ? x1 : cx - 130, 50, 260, `height:${u(66)};justify-content:${left ? 'flex-start' : 'center'}`)}>${logoUrl(entity)
+  <div class="c-logo" ${box(left ? x1 : cx - LG.w / 2, LG.y, LG.w, `height:${u(LG.h)};justify-content:${left ? 'flex-start' : 'center'}`)}>${logoUrl(entity)
     ? `<img src="${logoUrl(entity)}" alt="Logo de ${esc(entity.name)}">`
-    : `<span class="logo-text" style="color:var(--p);font-size:${u(22)}">${esc(entity.name)}</span>`}</div>
-  <div class="c-t c-title t-${T.title}" ${box(x1, (T.title === 'display' ? 128 : 132) + BODY_DY, bw, `${al};font-size:${u(titleSize)};letter-spacing:${u(T.title === 'display' ? 6 : 8)};color:${T.titleInk ? 'var(--ink)' : 'var(--p)'}`)} data-f="type">${esc(cert.type.toUpperCase())}</div>
-  <div class="c-t c-muted" ${box(x1, 180 + BODY_DY, bw, `${al};font-size:${u(13)}`)}>${esc(entity.name)} reconoce a</div>
+    : `<span class="logo-text" style="color:var(--p);font-size:${u(24)}">${esc(entity.name)}</span>`}</div>
+  <div class="c-t c-title t-${T.title}" ${box(x1, TYPO.title.y, bw, `${al};font-size:${u(titleSize)};letter-spacing:${u(titleSp)};color:${T.titleInk ? 'var(--ink)' : 'var(--p)'}`)} data-f="type">${esc(cert.type.toUpperCase())}</div>
+  <div class="c-t c-muted" ${box(x1, TYPO.intro.y, bw, `${al};font-size:${u(TYPO.intro.size)}`)}>${esc(entity.name)} reconoce a</div>
   <div class="c-t c-name n-${nk}" ${box(x1, nameY, bw, `${al};font-size:${u(nameSize)};color:var(--${T.nameColor});${nameCss}`)} data-f="name">${esc(cert.recipient_name)}</div>
-  <div class="c-rule" ${box(left ? x1 : cx - 190, 252 + BODY_DY, 380)}></div>
-  <div class="c-t c-muted c-lead" ${box(x1, 266 + BODY_DY + (13 - leadSize) / 2, bw, `${al};font-size:${u(leadSize)};white-space:nowrap`)} data-f="lead">${esc(lead)}</div>
-  <div class="c-flow" ${box(x1, 288 + BODY_DY, bw, al)}>
-    <div class="c-course" style="font-size:${u(19)}" data-f="course">${esc(cert.course)}</div>
-    <div class="c-muted c-hours" style="font-size:${u(13)};margin-top:${u(8)}" data-f="hours" ${cert.hours > 0 ? '' : 'hidden'}>con una duración total de <b style="color:${T.brand ? 'var(--p)' : 'var(--a)'}">${cert.hours > 0 ? hoursLabel(cert.hours) : ''}</b></div>
-    ${cert.description ? `<div class="c-muted c-desc" style="font-size:${u(10)};margin-top:${u(6)}">${esc(cert.description)}</div>` : ''}
-  </div>
+  <div class="c-rule" ${box(left ? x1 : cx - rw / 2, TYPO.rule.y, rw, `border-top:${u(TYPO.rule.sw)} solid var(--a)`)}></div>
+  <div class="c-t c-muted c-lead" ${box(x1, TYPO.lead.y + (TYPO.lead.size - leadSize) / 2, bw, `${al};font-size:${u(leadSize)};white-space:nowrap`)} data-f="lead">${esc(lead)}</div>
+  <div class="c-t c-course" ${box(x1, TYPO.course.y + (TYPO.course.size - cSize) / 2, bw, `${al};font-size:${u(cSize)};color:var(--p);white-space:nowrap`)} data-f="course">${esc(cert.course)}</div>
+  <div class="c-muted c-body" ${box(x1, TYPO.course.y + TYPO.course.size + B.gap, bw, `${al};font-size:${u(B.size)};line-height:${((B.size * 1.16 + B.lineGap) / B.size).toFixed(3)}`)}><span data-f="hours" ${cert.hours > 0 ? '' : 'hidden'}>Con una duración total de <b style="color:${T.brand ? 'var(--p)' : 'var(--a)'}">${cert.hours > 0 ? hoursLabel(cert.hours) : ''}</b>.</span>${desc ? ` ${esc(desc)}` : ''}</div>
   ${sigs}${date}
-  <div class="c-qr" ${box(qrX - 40, qrY - 4, qrSize + 80)}><img src="${qr}" alt="QR de validación" style="width:${u(qrSize + 8)};padding:${u(4)}"><b style="font-size:${u(8)}">Folio: ${esc(cert.code)}</b><small style="font-size:${u(7)}">Escanea para validar</small></div>
+  <div class="c-qr" ${box(qrX + qrSize / 2 - (qrSize + 84) / 2, qrY, qrSize + 84)}><img src="${qr}" alt="QR de validación" style="width:${u(qrSize)}"><small style="font-size:${u(7.5)};margin-top:${u(4)}">Verificación de autenticidad</small><b style="font-size:${u(8)}">Folio ${esc(cert.code)}</b><small class="c-qr-url" style="font-size:${u(6.5)}">${esc(certUrl(cert.code).replace(/^https?:\/\//, ''))}</small></div>
 </div>`;
 }
 
@@ -106,7 +107,7 @@ function nameFontPicker(selected, { sample = 'María López Hernández', autoLab
   const sel = Object.prototype.hasOwnProperty.call(NAME_FONTS, selected) ? selected : '';
   const opt = ([k, f]) => `<label class="nf-choice" title="${esc(f.label)}"><input type="radio" name="name_font" value="${k}" ${sel === k ? 'checked' : ''}
       data-css="${esc(f.css)}" data-style="${f.style}" data-weight="${f.weight}" data-base="${f.base}" data-top="${nameTop(f, f.base)}">
-    <span class="nf-art" style="font-family:${esc(f.css)};font-style:${f.style};font-weight:${f.weight};font-size:${(f.base / 36 * 22).toFixed(1)}px">${esc(sample)}</span>
+    <span class="nf-art" style="font-family:${esc(f.css)};font-style:${f.style};font-weight:${f.weight};font-size:${(f.base / 44 * 22).toFixed(1)}px">${esc(sample)}</span>
     <small>${esc(f.label)}</small></label>`;
   return `<div class="nf-grid" role="radiogroup" aria-label="Letra del nombre">
     <label class="nf-choice nf-auto"><input type="radio" name="name_font" value="" ${sel ? '' : 'checked'}><span class="nf-art">Aa</span><small>${esc(autoLabel)}</small></label>

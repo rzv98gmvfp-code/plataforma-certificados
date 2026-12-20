@@ -43,7 +43,7 @@ ${alert(flash)}
   ${require('./views').leadField(c.lead_text)}
   <label>Programa / curso<input name="course" value="${esc(c.course)}" required maxlength="200" data-live="course"></label>
   <div class="cols"><label>Horas (vacío si no aplica)<input type="number" name="hours" min="1" max="5000" value="${c.hours > 0 ? c.hours : ''}" data-live="hours"></label>
-  <label>Descripción breve<input name="description" value="${esc(c.description || '')}" maxlength="160"></label></div>
+  <label>Descripción breve<input name="description" value="${esc(c.description || '')}" maxlength="220"></label></div>
   <details class="tpl-details" data-tpl-picker><summary><b>Diseño y letra del nombre</b> <span class="pill" data-tpl-label></span> <span class="muted tiny">Cambiarlos no afecta el folio ni la validez.</span></summary>
     <div class="tpl-preview" data-tpl-preview aria-live="polite"></div>
     <h3>Letra del nombre del alumno</h3>

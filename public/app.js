@@ -127,7 +127,13 @@ document.querySelectorAll('[data-tpl-picker]').forEach((picker) => {
     const first = val('name').trim() || val('recipients').split(/\r?\n|\|/).map((l) => l.split(/[,;\t]/)[0].trim()).find(Boolean);
     root.querySelectorAll('[data-f="type"]').forEach((el) => (el.textContent = type.toUpperCase()));
     root.querySelectorAll('[data-f="type-l"]').forEach((el) => (el.textContent = type.toLowerCase()));
-    if (course) root.querySelectorAll('[data-f="course"]').forEach((el) => (el.textContent = course));
+    if (course) root.querySelectorAll('[data-f="course"]').forEach((el) => {
+      el.textContent = course;
+      if (!el.dataset.fs) el.dataset.fs = el.style.fontSize;
+      el.style.fontSize = el.dataset.fs;
+      let px = parseFloat(getComputedStyle(el).fontSize);
+      while (el.scrollWidth > el.clientWidth + 1 && px > 6) { px -= 0.5; el.style.fontSize = `${px}px`; }
+    });
     const lead = val('lead').trim();
     root.querySelectorAll('[data-f="lead"]').forEach((el) => {
       el.textContent = lead || 'por haber concluido satisfactoriamente';

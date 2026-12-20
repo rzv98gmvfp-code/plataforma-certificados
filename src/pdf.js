@@ -4,11 +4,39 @@ const QRCode = require('qrcode');
 const path = require('path');
 const { signersFor } = require('./db');
 const { hoursLabel, formatDate, certUrl, logoPath, hasLogo, SIGNATURE_FONTS, FONTS_DIR, signatureFont, signaturePath, signatureKind, signatureColor } = require('./util');
-const { GRADS, BODY_DY, leadText, resolveTemplate, NAME_FONTS, nameFontKey, nameTop, footerLayout, sigScale } = require('./templates');
+const { TYPO, GRADS, leadText, resolveTemplate, NAME_FONTS, nameFontKey, nameTop, footerLayout, sigScale } = require('./templates');
 
 async function qrPng(code, color = '#111111') {
   // ?o=qr permite contar en el tablero cuántas consultas llegan por escanear el QR
   return QRCode.toBuffer(`${certUrl(code)}?o=qr`, { width: 600, margin: 1, errorCorrectionLevel: 'M', color: { dark: color, light: '#ffffff00' } }); // fondo transparente
+}
+
+// Párrafo con tramos de distinta letra o color (p. ej. las horas en negritas), partido en líneas a mano para poder
+// centrarlo: pdfkit no centra bien el texto «continued» con estilos mezclados. Corta en maxLines con «…».
+function richParagraph(doc, segs, x, y, w, align, size, lh, maxLines) {
+  const words = [];
+  for (const [txt, font, color] of segs) {
+    for (const part of txt.split(/(\s+)/)) if (part) words.push({ t: part, font, color, space: /^\s+$/.test(part) });
+  }
+  const width = (wd) => doc.font(wd.font).fontSize(size).widthOfString(wd.t);
+  const lines = [[]]; let lw = 0;
+  for (const wd of words) {
+    const ww = width(wd);
+    if (!wd.space && lw + ww > w && lines[lines.length - 1].length) { lines.push([]); lw = 0; }
+    if (wd.space && !lines[lines.length - 1].length) continue;
+    lines[lines.length - 1].push(wd); lw += ww;
+  }
+  if (lines.length > maxLines) { lines.length = maxLines; lines[maxLines - 1].push({ t: '…', font: 'Helvetica', color: segs[0][2] }); }
+  lines.forEach((ln, i) => {
+    while (ln.length && ln[ln.length - 1].space) ln.pop();
+    const total = ln.reduce((a, wd) => a + width(wd), 0);
+    let cx = align === 'center' ? x + (w - total) / 2 : x;
+    for (const wd of ln) {
+      const ww = width(wd);
+      if (!wd.space) doc.font(wd.font).fontSize(size).fillColor(wd.color).text(wd.t, cx, y + i * lh, { lineBreak: false });
+      cx += ww;
+    }
+  });
 }
 
 const TITLE_FONTS = { sans: 'Helvetica-Bold', serif: 'Times-Bold', display: 'cinzel' };
@@ -70,45 +98,47 @@ async function drawCert(doc, cert, entity) {
   const x1 = T.x1, x2 = T.x2, bw = x2 - x1, cx = (x1 + x2) / 2;
 
   // Logo
+  const LG = TYPO.logo;
   if (hasLogo(entity)) {
-    doc.image(logoPath(entity), left ? x1 : cx - 130, 50, { fit: [260, 66], align: left ? 'left' : 'center', valign: 'center' });
+    doc.image(logoPath(entity), left ? x1 : cx - LG.w / 2, LG.y, { fit: [LG.w, LG.h], align: left ? 'left' : 'center', valign: 'center' });
   } else {
-    doc.font('Helvetica-Bold').fontSize(22).fillColor(C).text(entity.name, x1, 70, { width: bw, align: left ? 'left' : 'center' });
+    doc.font('Helvetica-Bold').fontSize(24).fillColor(C).text(entity.name, x1, LG.y + 24, { width: bw, align: left ? 'left' : 'center' });
   }
 
   const put = (txt, y, font, size, color, opts = {}) =>
     doc.font(font).fontSize(size).fillColor(color).text(txt, x1, y, { width: bw, align: left ? 'left' : 'center', ...opts });
+  const fitSize = (font, txt, size, min) => { doc.font(font).fontSize(size); while (doc.widthOfString(txt) > bw && size > min) doc.fontSize(--size); return size; };
 
+  // Título, frase de entrega y nombre
   const titleFont = TITLE_FONTS[T.title] || 'Helvetica-Bold';
-  put(cert.type.toUpperCase(), (T.title === 'display' ? 128 : 132) + BODY_DY, titleFont, T.title === 'display' ? 34 : 32, T.titleInk ? dark : C, { characterSpacing: T.title === 'display' ? 6 : 8 });
-  put(`${entity.name} reconoce a`, 180 + BODY_DY, 'Helvetica', 13, gray);
+  const tSize = TYPO.title.size[T.title] || 40, tSp = TYPO.title.spacing[T.title] || 10;
+  put(cert.type.toUpperCase(), TYPO.title.y, titleFont, tSize, T.titleInk ? dark : C, { characterSpacing: tSp, lineBreak: false });
+  put(`${entity.name} reconoce a`, TYPO.intro.y, 'Helvetica', TYPO.intro.size, gray, { lineBreak: false });
   // Nombre: con la letra elegida al emitir (o la de la plantilla); se reduce si no cabe en una línea
   const nk = nameFontKey(cert, T), NF = NAME_FONTS[nk];
   let nameFont = NF.pdf;
   if (!nameFont) { nameFont = `nf-${nk}`; doc.registerFont(nameFont, path.join(FONTS_DIR, NF.file)); }
-  let nameSize = NF.base;
-  doc.font(nameFont).fontSize(nameSize);
-  while (doc.widthOfString(cert.recipient_name) > bw && nameSize > 18) doc.fontSize(--nameSize);
+  const nameSize = fitSize(nameFont, cert.recipient_name, NF.base, 18);
   put(cert.recipient_name, nameTop(NF, nameSize), nameFont, nameSize, col(T.nameColor), { lineBreak: false });
-  const lx = left ? x1 : cx - 190;
-  doc.moveTo(lx, 252 + BODY_DY).lineTo(lx + 380, 252 + BODY_DY).lineWidth(0.8).stroke('#c9ccd3');
-  // Texto antes del programa (editable al emitir); se reduce si no cabe en una línea
+  // Línea de acento bajo el nombre
+  const rw = left ? Math.min(bw, TYPO.rule.w + 60) : TYPO.rule.w, lx = left ? x1 : cx - rw / 2;
+  doc.moveTo(lx, TYPO.rule.y).lineTo(lx + rw, TYPO.rule.y).lineWidth(TYPO.rule.sw).stroke(col('a'));
+  // Texto antes del programa (editable al emitir) y programa: una línea cada uno, se reducen si no caben
   const lead = leadText(cert);
-  let leadSize = 13;
-  doc.font('Helvetica').fontSize(leadSize);
-  while (doc.widthOfString(lead) > bw && leadSize > 9) doc.fontSize(--leadSize);
-  put(lead, 266 + BODY_DY + (13 - leadSize) / 2, 'Helvetica', leadSize, gray, { lineBreak: false });
-  put(cert.course, 288 + BODY_DY, 'Helvetica-Bold', 19, dark);
-  let yNext = doc.y + 8;
-  if (cert.hours > 0) { // la línea de duración solo aparece si el programa indica horas
-    doc.font('Helvetica').fontSize(13).fillColor(gray);
-    const t1 = 'con una duración total de ', t2 = hoursLabel(cert.hours);
-    const wTotal = doc.widthOfString(t1) + doc.font('Helvetica-Bold').widthOfString(t2);
-    doc.font('Helvetica').text(t1, left ? x1 : cx - wTotal / 2, yNext, { continued: true, lineBreak: false })
-      .font('Helvetica-Bold').fillColor(T.palette === 'marca' ? C : col('a')).text(t2, { lineBreak: false });
-    yNext += 24;
+  const leadSize = fitSize('Helvetica', lead, TYPO.lead.size, TYPO.lead.min);
+  put(lead, TYPO.lead.y + (TYPO.lead.size - leadSize) / 2, 'Helvetica', leadSize, gray, { lineBreak: false });
+  const cSize = fitSize('Helvetica-Bold', cert.course, TYPO.course.size, TYPO.course.min);
+  put(cert.course, TYPO.course.y + (TYPO.course.size - cSize) / 2, 'Helvetica-Bold', cSize, C, { lineBreak: false });
+  // Párrafo: duración (si la hay) y descripción
+  const B = TYPO.body, desc = String(cert.description || '').trim().slice(0, B.max);
+  if (cert.hours > 0 || desc) {
+    const yB = TYPO.course.y + TYPO.course.size + B.gap;
+    const opts = { align: left ? 'left' : 'center' };
+    const segs = [];
+    if (cert.hours > 0) segs.push(['Con una duración total de ', 'Helvetica', gray], [hoursLabel(cert.hours), 'Helvetica-Bold', T.brand ? C : col('a')], [desc ? '. ' : '.', 'Helvetica', gray]);
+    if (desc) segs.push([desc, 'Helvetica', gray]);
+    richParagraph(doc, segs, x1, yB, bw, opts.align, B.size, B.size * 1.16 + B.lineGap, 3);
   }
-  if (cert.description) put(cert.description, yNext, 'Helvetica-Oblique', 10, gray);
 
   // Pie: firmas (1 o 2), fecha y QR. Las firmas empiezan donde empieza el texto de la plantilla.
   const signers = signersFor(cert, entity);
@@ -117,13 +147,13 @@ async function drawCert(doc, cert, entity) {
     const kind = signatureKind(sig);
     const k = sigScale(sig);
     if (kind === 'image') {
-      const h = 54 * k;
+      const h = 60 * k;
       doc.image(signaturePath(sig), x + 6, sigY - 4 - h, { fit: [w - 12, h], align: 'center', valign: 'bottom' });
     } else if (kind === 'generated') {
       const f = SIGNATURE_FONTS[signatureFont(sig)];
       const color = signatureColor(sig);
       doc.registerFont(`firma-${f.file}`, path.join(FONTS_DIR, f.file));
-      let size = f.size * k;
+      let size = f.size * 1.12 * k;
       doc.font(`firma-${f.file}`).fontSize(size);
       while (doc.widthOfString(sig.signer_name) > w - 16 && size > 12) doc.fontSize(--size);
       const tw = doc.widthOfString(sig.signer_name);
@@ -137,23 +167,22 @@ async function drawCert(doc, cert, entity) {
       }
     }
     doc.moveTo(x, sigY).lineTo(x + w, sigY).lineWidth(0.8).stroke(dark);
-    doc.font('Helvetica-Bold').fontSize(11).fillColor(dark).text(sig.signer_name || entity.name, x, sigY + 8, { width: w, align: 'center' });
-    doc.font('Helvetica').fontSize(9.5).fillColor(gray).text(sig.signer_title || '', x, sigY + 23, { width: w, align: 'center' });
+    doc.font('Helvetica-Bold').fontSize(12.5).fillColor(dark).text(sig.signer_name || entity.name, x, sigY + 7, { width: w, align: 'center' });
+    doc.font('Helvetica').fontSize(10.5).fillColor(gray).text(sig.signer_title || '', x, sigY + 23, { width: w, align: 'center' });
   };
   if (signers.length) signers.slice(0, 2).forEach((sig, i) => drawSigner(sig, ...slots[i]));
   else drawSigner({ signer_name: entity.name, signer_title: '', signature_mode: 'none' }, ...slots[0]);
 
-  // Pie: fecha de expedición y, debajo, la leyenda de verificación (ver footerLayout)
+  // Pie: fecha de expedición (ver footerLayout)
   const dLine = entity.city ? `${entity.city}, a ${formatDate(cert.issued_at)}` : `Expedido el ${formatDate(cert.issued_at)}`;
-  doc.font('Helvetica').fontSize(date.size).fillColor(gray).text(dLine, date.x, date.y, { width: date.w, align: date.align, lineBreak: false });
+  doc.font('Helvetica').fontSize(date.size).fillColor('#3b4150').text(dLine, date.x, date.y, { width: date.w, align: date.align, lineBreak: false });
 
   // QR de validación, con fondo transparente (todas las plantillas tienen fondo claro en esa esquina)
   doc.image(qr, qrX, qrY, { width: qrSize });
-  doc.font('Helvetica-Bold').fontSize(8).fillColor(dark).text(`Folio: ${cert.code}`, qrX - 40, qrY + qrSize + 6, { width: qrSize + 80, align: 'center' });
-  doc.font('Helvetica').fontSize(7).fillColor(gray).text('Escanea para validar', qrX - 40, qrY + qrSize + 17, { width: qrSize + 80, align: 'center' });
-
-  doc.font('Helvetica').fontSize(7).fillColor('#9aa0ab')
-    .text(`Verifica la autenticidad en ${certUrl(cert.code)}`, date.x, date.verifyY, { width: date.w, align: date.align, lineBreak: false });
+  const capW = qrSize + 84, capX = qrX + qrSize / 2 - capW / 2;
+  doc.font('Helvetica').fontSize(7.5).fillColor(gray).text('Verificación de autenticidad', capX, qrY + qrSize + 5, { width: capW, align: 'center', lineBreak: false });
+  doc.font('Helvetica-Bold').fontSize(8).fillColor(dark).text(`Folio ${cert.code}`, capX, qrY + qrSize + 15, { width: capW, align: 'center', lineBreak: false });
+  doc.font('Helvetica').fontSize(6.5).fillColor('#9aa0ab').text(certUrl(cert.code).replace(/^https?:\/\//, ''), capX, qrY + qrSize + 26, { width: capW, align: 'center', lineBreak: false });
 
 }
 

@@ -10,6 +10,16 @@
 const W = 842, H = 595;
 // Bloque de texto (tipo, nombre, programa): baja BODY_DY puntos para dejar aire bajo el logo
 const BODY_DY = 16;
+// Jerarquía de textos del documento (puntos sobre la hoja). La usan el PDF y la vista web.
+const TYPO = {
+  logo: { y: 40, w: 290, h: 70 },
+  title: { y: 134, size: { sans: 40, display: 38, serif: 40 }, spacing: { sans: 12, display: 8, serif: 10 } },
+  intro: { y: 190, size: 13.5 },
+  rule: { y: 268, w: 460, sw: 1.2 },
+  lead: { y: 279, size: 14, min: 10 },
+  course: { y: 300, size: 25, min: 15 },
+  body: { gap: 12, size: 13, lineGap: 3.5, max: 220 },
+};
 
 const PALETTES = [
   { id: 'marca', name: 'Colores de tu marca', brand: true },
@@ -157,8 +167,8 @@ const LAYOUTS = [
       { d: rect(22, 22, W - 44, H - 44), stroke: 'a', sw: 1.4 },
       { d: rect(30, 30, W - 60, H - 60), stroke: 'a', sw: 0.6 },
       ...[[30, 30, 1, 1], [W - 30, 30, -1, 1], [30, H - 30, 1, -1], [W - 30, H - 30, -1, -1]].flatMap((c) => cornerOrnament(...c)),
-      { d: `M150 ${152 + BODY_DY} H240 M602 ${152 + BODY_DY} H692`, stroke: 'a', sw: 1 },
-      { d: `M${W / 2 - 4} ${258 + BODY_DY} L${W / 2} ${254 + BODY_DY} L${W / 2 + 4} ${258 + BODY_DY} L${W / 2} ${262 + BODY_DY} Z`, fill: 'a' },
+      { d: 'M140 156 H226 M616 156 H702', stroke: 'a', sw: 1 },
+      { d: `M${W / 2 - 5} 268 L${W / 2} 263 L${W / 2 + 5} 268 L${W / 2} 273 Z`, fill: 'a' },
     ],
   },
   {
@@ -186,8 +196,8 @@ const LAYOUTS = [
     deco: () => [
       { d: rect(0, 0, W, 92), fill: 'p', grad: [0, 0, W, 92], gtype: 'deep' },
       { d: rect(0, 92, W, 5), fill: 'a', grad: [0, 92, W, 97], gtype: 'metal' },
-      { d: rrect(W / 2 - 150, 36, 300, 82, 14), fill: 'white' },
-      { d: rrect(W / 2 - 150, 36, 300, 82, 14), stroke: 'ink', sw: 0.6, op: 0.12 },
+      { d: rrect(W / 2 - 165, 30, 330, 88, 14), fill: 'white' },
+      { d: rrect(W / 2 - 165, 30, 330, 88, 14), stroke: 'ink', sw: 0.6, op: 0.12 },
       { d: rect(0, H - 10, W, 10), fill: 'p' },
     ],
   },
@@ -263,9 +273,9 @@ const LAYOUTS = [
     deco: () => [
       { d: rect(0, 0, W, H), fill: 'p2' },
       { d: mesh(7), stroke: 'a', sw: 0.7, op: 0.75 },
-      { d: `M26 74 L${W / 2} 26 L${W - 26} 74 V${H - 30} H26 Z`, fill: 'bg' },
-      ...[0, 1, 2, 3].map((k) => ({ d: `M26 ${86 + k * 6} L${W / 2} ${38 + k * 6} L${W - 26} ${86 + k * 6}`, stroke: 'a', sw: 0.6, op: 0.55 })),
-      { d: `M26 74 L${W / 2} 26 L${W - 26} 74 L${W - 26} 79 L${W / 2} 31 L26 79 Z`, fill: 'a', grad: [0, 26, W, 79], gtype: 'metal' },
+      { d: `M26 62 L${W / 2} 12 L${W - 26} 62 V${H - 30} H26 Z`, fill: 'bg' },
+      ...[0, 1, 2].map((k) => ({ d: `M26 ${72 + k * 5} L${W / 2} ${22 + k * 5} L${W - 26} ${72 + k * 5}`, stroke: 'a', sw: 0.6, op: 0.55 })),
+      { d: `M26 62 L${W / 2} 12 L${W - 26} 62 L${W - 26} 67 L${W / 2} 17 L26 67 Z`, fill: 'a', grad: [0, 12, W, 67], gtype: 'metal' },
       { d: `M26 ${H - 30} H${W - 26} V${H - 35} H26 Z`, fill: 'a', grad: [0, H - 35, W, H - 30], gtype: 'metal' },
     ],
   },
@@ -315,7 +325,7 @@ const LAYOUTS = [
     id: 'lineas', name: 'Líneas doradas', desc: 'Filetes finos en punta y barra metálica',
     title: 'sans', nameFont: 'script', inset: 40, bg: '#ffffff',
     deco: () => [
-      ...[0, 1, 2, 3, 4, 5].map((k) => ({ d: `M0 ${150 + k * 6} L230 ${14 + k * 6} H${W - 230} L${W} ${150 + k * 6}`, stroke: k === 2 ? 'p' : 'a', sw: k === 2 ? 1.4 : 0.6, op: k === 2 ? 1 : 0.8 })),
+      ...[0, 1, 2, 3, 4].map((k) => ({ d: `M0 ${138 + k * 5} L230 ${8 + k * 5} H${W - 230} L${W} ${138 + k * 5}`, stroke: k === 2 ? 'p' : 'a', sw: k === 2 ? 1.4 : 0.6, op: k === 2 ? 1 : 0.8 })),
       { d: `M0 ${H - 26} H${W} V${H} H0 Z`, fill: 'p', grad: [0, H - 26, W, H], gtype: 'deep' },
       { d: `M0 ${H - 32} H${W} V${H - 26} H0 Z`, fill: 'a', grad: [0, H - 32, W, H - 26], gtype: 'metal' },
       { d: `M0 ${H - 37} H${W}`, stroke: 'a', sw: 0.5, op: 0.6 },
@@ -397,11 +407,11 @@ const derivedCss = Object.entries(DERIVED).map(([k, [base, other, t]]) => `--${k
 // 'pdf' = fuente estándar de PDF; 'file' = fuente incluida en /public/fonts. 'base' = tamaño en puntos antes de ajustar al ancho.
 const { SIGNATURE_FONTS } = require('./util');
 const NAME_FONTS = {
-  serif: { label: 'Clásica', pdf: 'Times-BoldItalic', css: '"Times New Roman", Times, Georgia, serif', style: 'italic', weight: 700, base: 36 },
-  sans: { label: 'Moderna', pdf: 'Helvetica-Bold', css: 'Helvetica, Arial, sans-serif', style: 'normal', weight: 700, base: 36 },
-  playfair: { label: 'Elegante', file: 'playfair-bold-italic.woff', css: '"Playfair Display", Georgia, serif', style: 'italic', weight: 700, base: 36 },
-  cinzel: { label: 'Romana', file: 'cinzel-bold.woff', css: 'Cinzel, Georgia, serif', style: 'normal', weight: 700, base: 30 },
-  script: { label: 'Caligráfica', file: 'great-vibes.woff', css: '"Great Vibes", cursive', style: 'normal', weight: 400, base: 44, script: true },
+  serif: { label: 'Clásica', pdf: 'Times-BoldItalic', css: '"Times New Roman", Times, Georgia, serif', style: 'italic', weight: 700, base: 46 },
+  sans: { label: 'Moderna', pdf: 'Helvetica-Bold', css: 'Helvetica, Arial, sans-serif', style: 'normal', weight: 700, base: 42 },
+  playfair: { label: 'Elegante', file: 'playfair-bold-italic.woff', css: '"Playfair Display", Georgia, serif', style: 'italic', weight: 700, base: 44 },
+  cinzel: { label: 'Romana', file: 'cinzel-bold.woff', css: 'Cinzel, Georgia, serif', style: 'normal', weight: 700, base: 36 },
+  script: { label: 'Caligráfica', file: 'great-vibes.woff', css: '"Great Vibes", cursive', style: 'normal', weight: 400, base: 48, script: true },
 };
 // Letras manuscritas adicionales (las mismas fuentes de las firmas), con tamaño equivalente a la caligráfica
 for (const [key, label] of [['parisienne', 'Parisina'], ['pinyon-script', 'Formal'], ['alex-brush', 'Pincel'], ['allura', 'Romántica'],
@@ -409,25 +419,25 @@ for (const [key, label] of [['parisienne', 'Parisina'], ['pinyon-script', 'Forma
   const f = SIGNATURE_FONTS[key], gv = SIGNATURE_FONTS['great-vibes'];
   if (!f) continue;
   NAME_FONTS[key] = { label, file: f.file, css: `"${f.family}", cursive`, style: 'normal', weight: f.weight || 400,
-    base: Math.round((44 * f.size) / gv.size), script: true };
+    base: Math.round((48 * f.size) / gv.size), script: true };
 }
 const isNameFont = (k) => Object.prototype.hasOwnProperty.call(NAME_FONTS, k);
 // Letra que usa un documento: la elegida al emitir o, si no, la de su plantilla
 const nameFontKey = (cert, T) => (isNameFont(cert && cert.name_font) ? cert.name_font : T.nameFont);
 // Posición vertical del nombre según la letra y el tamaño final
-const nameTop = (nf, size) => BODY_DY + (nf.script ? 198 + (nf.base - size) / 2 + (44 - nf.base) / 2 : 204 + (36 - size) / 2);
+// (centrado entre la frase de arriba y la línea de acento; las manuscritas suben un poco por sus trazos largos)
+const nameTop = (nf, size) => (nf.script ? 230 - size / 2 : 237 - size / 2);
 
 // ---------- Pie del documento: firmas, QR y fecha ----------
 // El QR va en la esquina inferior derecha, lo más abajo que permite el marco de cada diseño (inset).
-// Las firmas (1 o 2) usan el espacio a su izquierda; la fecha de expedición va en el pie, debajo de las firmas,
-// junto con la leyenda de verificación.
+// Las firmas (1 o 2) usan el espacio a su izquierda; la fecha de expedición va en el pie, debajo de las firmas.
 function footerLayout(T, count) {
   const left = T.align === 'left';
   const inset = T.inset || 44;
   const sigY = H - 128;
   const qrSize = 84;
   const qrX = W - inset - 4 - qrSize; // el recuadro blanco del QR termina en W - inset
-  const qrY = H - inset - 30 - qrSize; // folio y leyenda debajo, sin tocar el marco
+  const qrY = H - inset - 38 - qrSize; // leyenda, folio y enlace debajo, sin tocar el marco
   const start = Math.max(64, T.x1 - 20);
   const room = qrX - 28 - start; // espacio libre a la izquierda del QR
   const n = count >= 2 ? 2 : 1;
@@ -441,8 +451,8 @@ function footerLayout(T, count) {
   for (let i = 0; i < n; i++) { slots.push([x, sw]); x += sw + gap; }
   // Pie: fecha (10 pt) y, debajo, la leyenda de verificación (7 pt), en la misma franja que las firmas
   const half = Math.min(cx - start, end - cx);
-  const date = left ? { x: start, w: room, y: H - 78, size: 10, align: 'left', verifyY: H - 62 }
-    : { x: cx - half, w: half * 2, y: H - 78, size: 10, align: 'center', verifyY: H - 62 };
+  const date = left ? { x: start, w: room, y: H - 72, size: 11, align: 'left' }
+    : { x: cx - half, w: half * 2, y: H - 72, size: 11, align: 'center' };
   return { sigY, qrSize, qrX, qrY, slots, date };
 }
 // Tamaño de la firma: 60 % a 160 % (100 = normal)
@@ -456,4 +466,4 @@ const cleanLead = (t) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 11
 // Texto guardado en el documento; si no tiene, el de siempre
 const leadText = (cert) => cleanLead(cert && cert.lead_text) || DEFAULT_LEAD;
 
-module.exports = { derivedCss, mix, GRADS, BODY_DY, DEFAULT_LEAD, LEAD_SUGGESTIONS, cleanLead, leadText, NAME_FONTS, isNameFont, nameFontKey, nameTop, footerLayout, sigScale, W, H, PALETTES, LAYOUTS, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, resolveTemplate, decoSvg };
+module.exports = { TYPO, derivedCss, mix, GRADS, BODY_DY, DEFAULT_LEAD, LEAD_SUGGESTIONS, cleanLead, leadText, NAME_FONTS, isNameFont, nameFontKey, nameTop, footerLayout, sigScale, W, H, PALETTES, LAYOUTS, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, resolveTemplate, decoSvg };

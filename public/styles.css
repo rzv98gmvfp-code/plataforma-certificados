@@ -57,8 +57,8 @@ dl { display:grid; grid-template-columns:90px 1fr; gap:6px 12px; margin:0; font-
 .c-title { font-weight:800; font-family:Helvetica, Arial, sans-serif; } .c-title.t-display { font-family:"Cinzel", Georgia, serif; font-weight:700; } .c-title.t-serif { font-family:"Times New Roman", Times, serif; }
 .c-name { font-family:"Times New Roman", Times, Georgia, serif; font-style:italic; font-weight:700; }
 .c-name.n-playfair { font-family:"Playfair Display", Georgia, serif; } .c-name.n-sans { font-family:Helvetica, Arial, sans-serif; font-style:normal; } .c-name.n-script { font-family:"Great Vibes", cursive; font-style:normal; font-weight:400; }
-.c-rule { height:0; border-top:1px solid #c9ccd3; }
-.c-flow { white-space:normal; } .c-course { font-weight:800; font-family:Helvetica, Arial, sans-serif; } .c-desc { font-style:italic; }
+.c-rule { height:0; }
+.c-course { font-weight:700; font-family:Helvetica, Arial, sans-serif; } .c-body { white-space:normal; font-family:Helvetica, Arial, sans-serif; } .c-body b { font-weight:700; } .c-qr-url { color:#9aa0ab !important; }
 .c-sig { display:flex; flex-direction:column; align-items:center; text-align:center; font-family:Helvetica, Arial, sans-serif; }
 .c-sig .sig-mark { display:flex; flex-direction:column; align-items:center; justify-content:flex-end; width:100%; position:relative; }
 .c-sig .sig-text { line-height:1; white-space:nowrap; } .c-sig .sig-img { max-height:92%; max-width:90%; object-fit:contain; }

@@ -295,7 +295,7 @@ ${results.length ? `<div class="panel"><h2>Emitidos</h2>${resultsDownload(result
     <label>Horas (opcional)<input type="number" name="hours" min="1" max="5000" placeholder="Ej. 112 — vacío si no aplica" data-live="hours"></label>
     <label>Fecha de emisión<input type="date" name="issued_at" value="${today}" required></label>
   </div>
-  <label>Descripción breve (opcional)<input name="description" maxlength="160" placeholder="Temas o competencias acreditadas"></label>
+  <label>Descripción breve (opcional)<input name="description" maxlength="220" placeholder="Competencias o temas del programa (aparece debajo del programa)"></label>
   <fieldset class="sigset" data-signer-picker>
     <legend>Firman el documento (máximo 2)</legend>
     ${signers.map((s) => `<label class="check" data-entity="${s.entity_id}"><input type="checkbox" name="signer_ids" value="${s.id}" ${s.is_default ? 'checked data-default' : ''}> <b>${esc(s.signer_name)}</b> <span class="muted">${esc(s.signer_title || '')}</span></label>`).join('')}
