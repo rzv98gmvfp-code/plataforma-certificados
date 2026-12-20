@@ -81,7 +81,7 @@ async function sendBundle(certs, entity, to) {
   const mail = bundleEmail(certs, entity, { types, courses, note });
   const info = await transport.sendMail({
     from: fromFor(entity), to: safeAddress(to), replyTo: safeReplyTo(entity.contact_email),
-    subject: `${entity.name}: ${certs.length} ${types} listos de ${courses[0]}${courses.length > 1 ? ' y otros' : ''}`,
+    subject: `${entity.name}: ${certs.length} ${types} ${certs.every((c) => /a$/i.test(c.type)) ? 'listas' : 'listos'} de ${courses[0]}${courses.length > 1 ? ' y otros' : ''}`,
     text: mail.text, html: mail.html, attachments, headers: { 'Auto-Submitted': 'auto-generated' },
   });
   const mode = smtpReady ? 'smtp' : 'demo';

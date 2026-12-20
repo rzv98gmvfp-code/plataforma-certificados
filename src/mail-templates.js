@@ -1,6 +1,6 @@
 // Plantillas HTML de los correos. Tablas y estilos en línea para que se vean bien en Gmail, Outlook, Apple Mail y
 // en el celular (también en modo oscuro). Cada correo lleva su versión en texto plano.
-const { esc, certUrl, formatDate, shareLinks, hoursLabel, hasLogo, BASE_URL } = require('./util');
+const { esc, certUrl, formatDate, shareLinks, hoursLabel, hasLogo, BASE_URL, isFem } = require('./util');
 
 const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 const SERIF = "Georgia,'Times New Roman',serif";
@@ -83,7 +83,7 @@ function certificateEmail(cert, entity) {
         ${step(3, 'Compártelo con confianza', `Tu ${esc(type)} tiene un código QR: quien lo escanee verá que es auténtico.`)}
       </table>
     </td></tr>`;
-  const footer = `Recibiste este correo porque ${esc(entity.name)} emitió un ${esc(type)} a tu nombre.${entity.contact_email ? ' ¿Algún dato está mal? Responde a este correo y le llegará a ' + esc(entity.name) + '.' : ''}<br>
+  const footer = `Recibiste este correo porque ${esc(entity.name)} emitió ${isFem(type) ? 'una' : 'un'} ${esc(type)} a tu nombre.${entity.contact_email ? ' ¿Algún dato está mal? Responde a este correo y le llegará a ' + esc(entity.name) + '.' : ''}<br>
     Verificación en <a href="${certUrl(cert.code)}" style="color:#6b7280">${esc(certUrl(cert.code).replace(/^https?:\/\//, ''))}</a> · Enviado con <a href="${BASE_URL}" style="color:#6b7280">CertiAval</a>`;
 
   const text = `¡Felicidades, ${first}!
@@ -107,13 +107,14 @@ ${entity.contact_email ? `\n¿Algún dato está mal? Responde a este correo.\n` 
 
 // Correo agrupado al coordinador: todos los documentos de una emisión
 function bundleEmail(certs, entity, { types, courses, note }) {
+  const listos = certs.every((c) => isFem(c.type)) ? 'listas' : 'listos';
   const C = safeColor(entity.color, '#1f3a8a');
   const rows = certs.map((c, i) => `<tr><td style="padding:10px 12px;border-top:1px solid #eef0f3;font-family:${FONT};font-size:14px;color:#111827;${i % 2 ? 'background:#fafbfc;' : ''}">${esc(c.recipient_name)}</td>
     <td style="padding:10px 12px;border-top:1px solid #eef0f3;font-family:${FONT};font-size:13px;${i % 2 ? 'background:#fafbfc;' : ''}"><a href="${certUrl(c.code)}?o=mail" style="color:${C};font-weight:600">${esc(c.code)}</a></td></tr>`).join('');
-  const preheader = `${certs.length} ${types} de ${courses[0]}${courses.length > 1 ? ' y otros' : ''}, listos para entregar.`;
+  const preheader = `${certs.length} ${types} de ${courses[0]}${courses.length > 1 ? ' y otros' : ''}, ${listos} para entregar.`;
   const body = `
     <tr><td align="center" style="padding:10px 32px 0;font-family:${FONT}">
-      <h1 style="margin:8px 0 6px;font-size:24px;line-height:30px;color:#111827;font-weight:800">${certs.length} ${esc(types)} listos</h1>
+      <h1 style="margin:8px 0 6px;font-size:24px;line-height:30px;color:#111827;font-weight:800">${certs.length} ${esc(types)} ${listos}</h1>
       <p style="margin:0;font-size:15px;line-height:23px;color:#4b5563">${esc(courses.join(' · '))}</p>
     </td></tr>
     <tr><td style="padding:18px 32px 6px;font-family:${FONT};font-size:14px;line-height:22px;color:#374151">${esc(note)} Cada persona puede verificar el suyo con el código QR o en su enlace.</td></tr>

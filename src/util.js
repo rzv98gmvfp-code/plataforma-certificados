@@ -82,7 +82,7 @@ const hasLogo = (entity) => !!(entity.logo_file && fs.existsSync(logoPath(entity
 function shareLinks(cert, entity) {
   const url = certUrl(cert.code);
   const [year, month] = cert.issued_at.split('-').map(Number);
-  const text = `Obtuve mi ${cert.type.toLowerCase()} "${cert.course}"${cert.hours > 0 ? ` (${hoursLabel(cert.hours)})` : ''} emitido por ${entity.name}.`;
+  const text = `Obtuve mi ${cert.type.toLowerCase()} "${cert.course}"${cert.hours > 0 ? ` (${hoursLabel(cert.hours)})` : ''} ${isFem(cert.type) ? 'emitida' : 'emitido'} por ${entity.name}.`;
   const addToProfile = new URL('https://www.linkedin.com/profile/add');
   addToProfile.searchParams.set('startTask', 'CERTIFICATION_NAME');
   addToProfile.searchParams.set('name', cert.course);
@@ -108,4 +108,9 @@ function shareLinks(cert, entity) {
 const SAFE_EMAIL = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
 const isEmail = (s) => typeof s === 'string' && s.length <= 254 && SAFE_EMAIL.test(s);
 
-module.exports = { SAFE_EMAIL, isEmail, hoursLabel, SIGNATURE_FONTS, SIGNATURE_COLORS, SIGNATURE_CSS, signatureColor, FONTS_DIR, signatureFont, signaturePath, signatureKind, BASE_URL, esc, formatDate, maskEmail, certUrl, logoPath, hasLogo, shareLinks };
+// Género del tipo de documento (Constancia es femenino; Diploma y Certificado, masculinos)
+const isFem = (type) => /a$/i.test(String(type || '').trim());
+// Descripción como oración: inicial mayúscula y punto final
+const asSentence = (t) => { t = String(t || '').trim(); if (!t) return ''; t = t[0].toUpperCase() + t.slice(1); return /[.!?…]$/.test(t) ? t : `${t}.`; };
+
+module.exports = { isFem, asSentence, SAFE_EMAIL, isEmail, hoursLabel, SIGNATURE_FONTS, SIGNATURE_COLORS, SIGNATURE_CSS, signatureColor, FONTS_DIR, signatureFont, signaturePath, signatureKind, BASE_URL, esc, formatDate, maskEmail, certUrl, logoPath, hasLogo, shareLinks };

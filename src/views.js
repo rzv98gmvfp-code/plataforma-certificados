@@ -117,7 +117,7 @@ function certificatePage(cert, entity, { signatureOk, flash, smtpReady }) {
   const head = `
 <meta property="og:type" content="website">
 <meta property="og:title" content="${esc(`${cert.recipient_name} — ${cert.type}: ${cert.course}${cert.hours > 0 ? ` (${cert.hours} h)` : ''}`)}">
-<meta property="og:description" content="${esc(`${cert.type} emitido por ${entity.name}. Folio ${cert.code}. Verificable en línea.`)}">
+<meta property="og:description" content="${esc(`${cert.type} ${/a$/i.test(cert.type) ? 'emitida' : 'emitido'} por ${entity.name}. Folio ${cert.code}. Verificable en línea.`)}">
 <meta property="og:url" content="${esc(links.url)}">${img ? `\n<meta property="og:image" content="${esc(img)}">` : ''}
 <meta name="twitter:card" content="summary">`;
   return layout({ title: `${cert.type} · ${cert.recipient_name} · ${entity.name}`, head, bodyClass: 'cert-page', body: `

@@ -15,9 +15,9 @@ const TYPO = {
   logo: { y: 40, w: 290, h: 70 },
   title: { y: 134, size: { sans: 40, display: 38, serif: 40 }, spacing: { sans: 12, display: 8, serif: 10 } },
   intro: { y: 190, size: 13.5 },
-  rule: { y: 268, w: 460, sw: 1.2 },
-  lead: { y: 279, size: 14, min: 10 },
-  course: { y: 300, size: 25, min: 15 },
+  rule: { y: 272, w: 460, sw: 1.2 },
+  lead: { y: 282, size: 14, min: 10 },
+  course: { y: 302, size: 25, min: 15 },
   body: { gap: 12, size: 13, lineGap: 3.5, max: 220 },
 };
 
@@ -168,7 +168,7 @@ const LAYOUTS = [
       { d: rect(30, 30, W - 60, H - 60), stroke: 'a', sw: 0.6 },
       ...[[30, 30, 1, 1], [W - 30, 30, -1, 1], [30, H - 30, 1, -1], [W - 30, H - 30, -1, -1]].flatMap((c) => cornerOrnament(...c)),
       { d: 'M140 156 H226 M616 156 H702', stroke: 'a', sw: 1 },
-      { d: `M${W / 2 - 5} 268 L${W / 2} 263 L${W / 2 + 5} 268 L${W / 2} 273 Z`, fill: 'a' },
+      { d: `M${W / 2 - 5} 272 L${W / 2} 267 L${W / 2 + 5} 272 L${W / 2} 277 Z`, fill: 'a' },
     ],
   },
   {
@@ -461,7 +461,7 @@ const sigScale = (s) => Math.min(1.6, Math.max(0.6, (Number(s && s.signature_siz
 // ---------- Texto antes del programa («por haber concluido satisfactoriamente») ----------
 const DEFAULT_LEAD = 'por haber concluido satisfactoriamente';
 const LEAD_SUGGESTIONS = [DEFAULT_LEAD, 'por haber acreditado', 'por haber aprobado', 'por haber completado', 'por su participación en',
-  'por haber asistido a', 'por haber cursado y aprobado', 'por su destacada participación en', 'en reconocimiento por completar'];
+  'por haber asistido a', 'por haber cursado y aprobado', 'por su destacada participación en', 'por haber completado con éxito'];
 const cleanLead = (t) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 110);
 // Texto guardado en el documento; si no tiene, el de siempre
 const leadText = (cert) => cleanLead(cert && cert.lead_text) || DEFAULT_LEAD;

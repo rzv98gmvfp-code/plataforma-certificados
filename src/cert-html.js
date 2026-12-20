@@ -2,7 +2,7 @@
 // Lo usan la página de verificación, la corrección de documentos y la galería de plantillas.
 const PDFDocument = require('pdfkit');
 const path = require('path');
-const { esc, certUrl, hoursLabel, formatDate, hasLogo, SIGNATURE_FONTS, FONTS_DIR, signatureFont, signatureKind, signatureColor } = require('./util');
+const { asSentence, esc, certUrl, hoursLabel, formatDate, hasLogo, SIGNATURE_FONTS, FONTS_DIR, signatureFont, signatureKind, signatureColor } = require('./util');
 const { TYPO, derivedCss, leadText, resolveTemplate, decoSvg, W, H, LAYOUTS, PALETTES, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, NAME_FONTS, nameFontKey, nameTop, footerLayout, sigScale } = require('./templates');
 
 // Documento solo para medir textos con las mismas fuentes del PDF
@@ -67,7 +67,7 @@ function certificateArt(cert, entity, { signers = [], templateId, qrSrc } = {}) 
   const LG = TYPO.logo, B = TYPO.body;
   const titleSize = TYPO.title.size[T.title] || 40, titleSp = TYPO.title.spacing[T.title] || 10;
   const rw = left ? Math.min(bw, TYPO.rule.w + 60) : TYPO.rule.w;
-  const desc = String(cert.description || '').trim().slice(0, B.max);
+  const desc = asSentence(String(cert.description || '').slice(0, B.max));
   return `<div class="cert tpl tpl-${T.layout}${T.brand ? ' pal-marca' : ''}" style="${vars}" data-template="${T.id}">
   ${decoSvg(T)}
   <div class="c-logo" ${box(left ? x1 : cx - LG.w / 2, LG.y, LG.w, `height:${u(LG.h)};justify-content:${left ? 'flex-start' : 'center'}`)}>${logoUrl(entity)

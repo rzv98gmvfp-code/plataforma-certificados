@@ -3,7 +3,7 @@ const PDFDocument = require('pdfkit');
 const QRCode = require('qrcode');
 const path = require('path');
 const { signersFor } = require('./db');
-const { hoursLabel, formatDate, certUrl, logoPath, hasLogo, SIGNATURE_FONTS, FONTS_DIR, signatureFont, signaturePath, signatureKind, signatureColor } = require('./util');
+const { asSentence, hoursLabel, formatDate, certUrl, logoPath, hasLogo, SIGNATURE_FONTS, FONTS_DIR, signatureFont, signaturePath, signatureKind, signatureColor } = require('./util');
 const { TYPO, GRADS, leadText, resolveTemplate, NAME_FONTS, nameFontKey, nameTop, footerLayout, sigScale } = require('./templates');
 
 async function qrPng(code, color = '#111111') {
@@ -130,12 +130,12 @@ async function drawCert(doc, cert, entity) {
   const cSize = fitSize('Helvetica-Bold', cert.course, TYPO.course.size, TYPO.course.min);
   put(cert.course, TYPO.course.y + (TYPO.course.size - cSize) / 2, 'Helvetica-Bold', cSize, C, { lineBreak: false });
   // Párrafo: duración (si la hay) y descripción
-  const B = TYPO.body, desc = String(cert.description || '').trim().slice(0, B.max);
+  const B = TYPO.body, desc = asSentence(String(cert.description || '').slice(0, B.max));
   if (cert.hours > 0 || desc) {
     const yB = TYPO.course.y + TYPO.course.size + B.gap;
     const opts = { align: left ? 'left' : 'center' };
     const segs = [];
-    if (cert.hours > 0) segs.push(['Con una duración total de ', 'Helvetica', gray], [hoursLabel(cert.hours), 'Helvetica-Bold', T.brand ? C : col('a')], [desc ? '. ' : '.', 'Helvetica', gray]);
+    if (cert.hours > 0) segs.push(['Con una duración total de ', 'Helvetica', gray], [hoursLabel(cert.hours), 'Helvetica-Bold', T.brand ? C : col('a')], ['. ', 'Helvetica', gray]);
     if (desc) segs.push([desc, 'Helvetica', gray]);
     richParagraph(doc, segs, x1, yB, bw, opts.align, B.size, B.size * 1.16 + B.lineGap, 3);
   }
