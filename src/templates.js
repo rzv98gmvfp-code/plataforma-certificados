@@ -14,10 +14,10 @@ const BODY_DY = 16;
 const TYPO = {
   logo: { y: 40, w: 290, h: 70 },
   title: { y: 134, size: { sans: 40, display: 38, serif: 40 }, spacing: { sans: 12, display: 8, serif: 10 } },
-  intro: { y: 190, size: 13.5 },
+  intro: { y: 197, size: 13.5 },
   rule: { y: 272, w: 460, sw: 1.2 },
-  lead: { y: 282, size: 14, min: 10 },
-  course: { y: 302, size: 25, min: 15 },
+  lead: { y: 286, size: 14, min: 10 },
+  course: { y: 306, size: 25, min: 15 },
   body: { gap: 12, size: 13, lineGap: 3.5 },
 };
 
@@ -426,7 +426,23 @@ const isNameFont = (k) => Object.prototype.hasOwnProperty.call(NAME_FONTS, k);
 const nameFontKey = (cert, T) => (isNameFont(cert && cert.name_font) ? cert.name_font : T.nameFont);
 // Posición vertical del nombre según la letra y el tamaño final
 // (centrado entre la frase de arriba y la línea de acento; las manuscritas suben un poco por sus trazos largos)
-const nameTop = (nf, size) => (nf.script ? 230 - size / 2 : 237 - size / 2);
+// Métricas de cada letra (ascendente/descendente en fracción del tamaño) para apoyar el nombre en la línea de acento.
+// pdf: lo que usa pdfkit para colocar el texto; web: con line-height:1 (CSS centra el alto ascendente+descendente).
+const STD_METRICS = { 'Times-BoldItalic': { pdfA: 0.683, a: 0.891, d: 0.216 }, 'Helvetica-Bold': { pdfA: 0.718, a: 0.905, d: 0.212 } };
+for (const nf of Object.values(NAME_FONTS)) {
+  if (nf.pdf) Object.assign(nf, STD_METRICS[nf.pdf]);
+  else {
+    try {
+      const f = require('fontkit').openSync(require('path').join(__dirname, '..', 'public', 'fonts', nf.file));
+      Object.assign(nf, { pdfA: f.ascent / f.unitsPerEm, a: f.hhea.ascent / f.unitsPerEm, d: -f.hhea.descent / f.unitsPerEm });
+    } catch { Object.assign(nf, { pdfA: 0.9, a: 0.9, d: 0.3 }); }
+  }
+  nf.k = (1 + nf.a - nf.d) / 2; // distancia del borde superior a la línea base (web), en fracción del tamaño
+}
+// Línea base del nombre: justo sobre la línea de acento (las manuscritas la tocan con sus trazos)
+const nameBase = (nf) => (nf.script ? 266 : 264);
+const nameTop = (nf, size) => nameBase(nf) - nf.pdfA * size;        // PDF
+const nameTopWeb = (nf, size) => nameBase(nf) - nf.k * size;        // vista web
 
 // ---------- Pie del documento: firmas, QR y fecha ----------
 // El QR va en la esquina inferior derecha, lo más abajo que permite el marco de cada diseño (inset).
@@ -496,4 +512,4 @@ function bodySegments(cert) {
   return out;
 }
 
-module.exports = { DEFAULT_INTRO, INTRO_SUGGESTIONS, cleanIntro, introText, BODY_MAX, bodySegments, TYPO, derivedCss, mix, GRADS, BODY_DY, DEFAULT_LEAD, LEAD_SUGGESTIONS, cleanLead, leadText, NAME_FONTS, isNameFont, nameFontKey, nameTop, footerLayout, sigScale, W, H, PALETTES, LAYOUTS, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, resolveTemplate, decoSvg };
+module.exports = { DEFAULT_INTRO, INTRO_SUGGESTIONS, cleanIntro, introText, BODY_MAX, bodySegments, TYPO, derivedCss, mix, GRADS, BODY_DY, DEFAULT_LEAD, LEAD_SUGGESTIONS, cleanLead, leadText, NAME_FONTS, isNameFont, nameFontKey, nameTop, nameTopWeb, nameBase, footerLayout, sigScale, W, H, PALETTES, LAYOUTS, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, resolveTemplate, decoSvg };

@@ -3,7 +3,7 @@
 const PDFDocument = require('pdfkit');
 const path = require('path');
 const { esc, certUrl, hoursLabel, formatDate, hasLogo, SIGNATURE_FONTS, FONTS_DIR, signatureFont, signatureKind, signatureColor } = require('./util');
-const { introText, bodySegments, TYPO, derivedCss, leadText, resolveTemplate, decoSvg, W, H, LAYOUTS, PALETTES, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, NAME_FONTS, nameFontKey, nameTop, footerLayout, sigScale } = require('./templates');
+const { introText, bodySegments, TYPO, derivedCss, leadText, resolveTemplate, decoSvg, W, H, LAYOUTS, PALETTES, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, NAME_FONTS, nameFontKey, nameTop, nameTopWeb, nameBase, footerLayout, sigScale } = require('./templates');
 
 // Documento solo para medir textos con las mismas fuentes del PDF
 const meter = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 0 });
@@ -47,7 +47,7 @@ function certificateArt(cert, entity, { signers = [], templateId, qrSrc } = {}) 
   const cSize = fit('Helvetica-Bold', cert.course, TYPO.course.size, bw, TYPO.course.min).size;
   const nk = nameFontKey(cert, T), NF = NAME_FONTS[nk];
   const nameSize = fit(NF.pdf || NF.file, cert.recipient_name, NF.base, bw, 18).size;
-  const nameY = nameTop(NF, nameSize);
+  const nameY = nameTopWeb(NF, nameSize);
   const nameCss = `font-family:${NF.css.replace(/"/g, "'")};font-style:${NF.style};font-weight:${NF.weight}`;
 
   // Pie: mismas cuentas que el PDF (footerLayout)
@@ -74,7 +74,7 @@ function certificateArt(cert, entity, { signers = [], templateId, qrSrc } = {}) 
     : `<span class="logo-text" style="color:var(--p);font-size:${u(24)}">${esc(entity.name)}</span>`}</div>
   <div class="c-t c-title t-${T.title}" ${box(x1, TYPO.title.y, bw, `${al};font-size:${u(titleSize)};letter-spacing:${u(titleSp)};color:${T.titleInk ? 'var(--ink)' : 'var(--p)'}`)} data-f="type">${esc(cert.type.toUpperCase())}</div>
   <div class="c-t c-muted" ${box(x1, TYPO.intro.y, bw, `${al};font-size:${u(TYPO.intro.size)}`)} data-f="intro" data-entity="${esc(entity.name)}">${esc(introText(cert, entity))}</div>
-  <div class="c-t c-name n-${nk}" ${box(x1, nameY, bw, `${al};font-size:${u(nameSize)};color:var(--${T.nameColor});${nameCss}`)} data-f="name">${esc(cert.recipient_name)}</div>
+  <div class="c-t c-name n-${nk}" ${box(x1, nameY, bw, `${al};font-size:${u(nameSize)};color:var(--${T.nameColor});${nameCss}`)} data-f="name" data-by="${nameBase(NF)}" data-k="${NF.k}">${esc(cert.recipient_name)}</div>
   <div class="c-rule" ${box(left ? x1 : cx - rw / 2, TYPO.rule.y, rw, `border-top:${u(TYPO.rule.sw)} solid var(--a)`)}></div>
   <div class="c-t c-muted c-lead" ${box(x1, TYPO.lead.y + (TYPO.lead.size - leadSize) / 2, bw, `${al};font-size:${u(leadSize)};white-space:nowrap`)} data-f="lead">${esc(lead)}</div>
   <div class="c-t c-course" ${box(x1, TYPO.course.y + (TYPO.course.size - cSize) / 2, bw, `${al};font-size:${u(cSize)};color:var(--p);white-space:nowrap`)} data-f="course">${esc(cert.course)}</div>
@@ -105,7 +105,7 @@ function templateGallery(entity, signers, selected) {
 function nameFontPicker(selected, { sample = 'María López Hernández', autoLabel = 'Según la plantilla' } = {}) {
   const sel = Object.prototype.hasOwnProperty.call(NAME_FONTS, selected) ? selected : '';
   const opt = ([k, f]) => `<label class="nf-choice" title="${esc(f.label)}"><input type="radio" name="name_font" value="${k}" ${sel === k ? 'checked' : ''}
-      data-css="${esc(f.css)}" data-style="${f.style}" data-weight="${f.weight}" data-base="${f.base}" data-top="${nameTop(f, f.base)}">
+      data-css="${esc(f.css)}" data-style="${f.style}" data-weight="${f.weight}" data-base="${f.base}" data-top="${nameTopWeb(f, f.base)}" data-by="${nameBase(f)}" data-k="${f.k}">
     <span class="nf-art" style="font-family:${esc(f.css)};font-style:${f.style};font-weight:${f.weight};font-size:${(f.base / 44 * 22).toFixed(1)}px">${esc(sample)}</span>
     <small>${esc(f.label)}</small></label>`;
   return `<div class="nf-grid" role="radiogroup" aria-label="Letra del nombre">

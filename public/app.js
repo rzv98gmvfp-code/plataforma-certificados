@@ -173,6 +173,7 @@ document.querySelectorAll('[data-tpl-picker]').forEach((picker) => {
       el.style.fontSize = el.dataset.fs;
       let px = parseFloat(getComputedStyle(el).fontSize);
       while (el.scrollWidth > el.clientWidth + 1 && px > 8) { px -= 1; el.style.fontSize = `${px}px`; }
+    seatName(el, px);
     });
   };
 
@@ -318,12 +319,20 @@ document.querySelectorAll('[data-sigset]').forEach((set) => {
   });
 })();
 
+// Mantiene la línea base del nombre sobre la línea de acento aunque la letra se reduzca
+function seatName(el, px) {
+  const by = Number(el.dataset.by), k = Number(el.dataset.k);
+  if (by && k) el.style.top = `calc(var(--u) * ${by} - ${k * px}px)`;
+}
 // Letra del nombre: aplica la letra elegida a la vista previa del diploma (Emitir y Corregir)
 const applyNameFont = (root, input) => {
   if (!root) return;
   root.querySelectorAll('[data-f="name"]').forEach((el) => {
     if (el.dataset.orig === undefined) el.dataset.orig = el.getAttribute('style') || '';
     el.setAttribute('style', el.dataset.orig);
+    if (el.dataset.oby === undefined) { el.dataset.oby = el.dataset.by || ''; el.dataset.ok = el.dataset.k || ''; }
+    el.dataset.by = input && input.value ? input.dataset.by : el.dataset.oby;
+    el.dataset.k = input && input.value ? input.dataset.k : el.dataset.ok;
     if (input && input.value) {
       Object.assign(el.style, { fontFamily: input.dataset.css, fontStyle: input.dataset.style, fontWeight: input.dataset.weight,
         fontSize: `calc(var(--u) * ${input.dataset.base})`, top: `calc(var(--u) * ${input.dataset.top})` });
@@ -331,6 +340,7 @@ const applyNameFont = (root, input) => {
     delete el.dataset.fs;
     let px = parseFloat(getComputedStyle(el).fontSize);
     while (el.scrollWidth > el.clientWidth + 1 && px > 8) { px -= 1; el.style.fontSize = `${px}px`; }
+    seatName(el, px);
   });
 };
 document.querySelectorAll('[data-tpl-picker]').forEach((picker) => {
