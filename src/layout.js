@@ -1,5 +1,5 @@
 // Plantilla común de todas las páginas: encabezado, menú (según la sesión) y pie con enlaces legales.
-const { esc, SIGNATURE_CSS } = require('./util');
+const { esc, SIGNATURE_CSS, BASE_URL } = require('./util');
 const { LOGO_MARK, WORDMARK } = require('./brand');
 const fs = require('fs');
 const path = require('path');
@@ -14,6 +14,11 @@ const ASSET_V = crypto.createHash('sha1')
 let viewer = null;
 const setViewer = (u) => { viewer = u; };
 const getViewer = () => viewer;
+// Ruta de la petición en curso, para la URL canónica
+let reqPath = '/';
+const setPath = (p) => { reqPath = p || '/'; };
+// Datos estructurados (schema.org) en JSON-LD, sin permitir que el texto cierre la etiqueta
+const jsonLd = (obj) => `\n<script type="application/ld+json">${JSON.stringify(obj).replace(/</g, '\\u003c')}</script>`;
 
 const alert = (flash) => (flash ? `<p class="alert ${flash.ok ? 'ok' : 'bad'}">${esc(flash.msg)}</p>` : '');
 
@@ -31,13 +36,16 @@ function adminNav(active = '') {
   <form method="post" action="/salir"><span class="muted tiny">${esc(u.name)}${isAdmin && u.name !== 'Administrador' ? ' · administrador' : ''}</span><button class="link">Salir</button></form></nav>`;
 }
 
-function layout({ title, body, head = '', admin = false, active = '', nav = '', scripts = '', bodyClass = '', description = '' }) {
+function layout({ title, body, head = '', admin = false, active = '', nav = '', scripts = '', bodyClass = '', description = '', index, fullTitle = '' }) {
+  // Solo las páginas públicas de la plataforma se indexan; panel, acceso y documentos de personas, no
+  const indexable = index !== undefined ? index : !admin;
   const on = (k) => (nav === k ? ' class="on" aria-current="page"' : '');
   const desc = description || 'CertiAval: emite diplomas, certificados y constancias con código QR que cualquiera puede verificar en segundos.';
   return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)} · CertiAval</title>
-<meta name="description" content="${esc(desc)}">${head}
+<title>${esc(fullTitle || `${title} · CertiAval`)}</title>
+<meta name="description" content="${esc(desc)}">
+${indexable ? `<link rel="canonical" href="${esc(BASE_URL + reqPath)}">` : '<meta name="robots" content="noindex, nofollow">'}${head}
 <meta property="og:site_name" content="CertiAval">
 <link rel="icon" href="/public/brand/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/public/styles.css?v=${ASSET_V}">${admin || /cert|tpl/.test(bodyClass) ? `<style>${SIGNATURE_CSS}</style>` : ''}</head>
@@ -58,4 +66,4 @@ ${admin ? adminNav(active) : ''}
 <script src="/public/app.js?v=${ASSET_V}"></script>${scripts}</body></html>`;
 }
 
-module.exports = { ASSET_V, layout, setViewer, getViewer, alert };
+module.exports = { ASSET_V, layout, setViewer, getViewer, setPath, jsonLd, alert };

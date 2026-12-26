@@ -42,6 +42,24 @@ const withMsg = (url, ok, msg) => `${url}${url.includes("?") ? "&" : "?"}ok=${ok
 // Usuario de la sesión disponible en todas las vistas (para el menú)
 app.set('trust proxy', 1);
 app.use((req, res, next) => { req.user = A.currentUser(req); V.setViewer(req.user); next(); });
+app.use((req, res, next) => { require('./src/layout').setPath(req.path); next(); });
+
+// Buscadores: qué pueden recorrer y qué páginas públicas existen
+app.get('/robots.txt', (req, res) => res.type('text/plain').send(`User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /entrar
+Disallow: /pagos/
+Sitemap: ${BASE_URL}/sitemap.xml
+`));
+app.get('/sitemap.xml', (req, res) => {
+  const pages = ['/', '/verificar', '/planes', '/contratar', '/privacidad', '/terminos',
+    ...q.entities().filter((e) => e.active).map((e) => `/entidades/${e.slug}`)];
+  res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${pages.map((p) => `  <url><loc>${BASE_URL}${encodeURI(p)}</loc></url>`).join('\n')}
+</urlset>`);
+});
 
 app.get('/', (req, res) => res.send(V.landing({ entities: q.entities().filter((e) => e.active), stats: q.publicStats(), plans: q.activePlans() })));
 app.get('/planes', (req, res) => res.send(V.pricing(q.activePlans())));
@@ -148,7 +166,7 @@ app.get('/v/:code/pdf', loadCert, async (req, res) => {
   trackVisit(req, 'pdf', req.cert);
   const pdf = await renderPdf(req.cert, req.entity);
   const name = `${req.cert.type}-${req.cert.code}.pdf`;
-  res.type('pdf').set('Content-Disposition', `${req.query.ver ? 'inline' : 'attachment'}; filename="${name}"`).send(pdf);
+  res.type('pdf').set('X-Robots-Tag', 'noindex').set('Content-Disposition', `${req.query.ver ? 'inline' : 'attachment'}; filename="${name}"`).send(pdf);
 });
 
 // Envío por correo: solo al titular o a la entidad emisora. Límite de 5 envíos por hora por folio.

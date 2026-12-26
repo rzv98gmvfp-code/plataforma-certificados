@@ -1,6 +1,6 @@
 // Páginas públicas de CertiAval: portada, planes, contratación e inicio de sesión.
-const { esc, hasLogo } = require('./util');
-const { layout, alert, ASSET_V } = require('./layout');
+const { esc, hasLogo, BASE_URL } = require('./util');
+const { layout, alert, jsonLd, ASSET_V } = require('./layout');
 const { LOGO_MARK } = require('./brand');
 
 const money = (n) => `$${Number(n).toLocaleString('es-MX')}`;
@@ -74,6 +74,16 @@ function landing({ entities, stats, plans }) {
   ];
   return layout({
     title: 'Diplomas y certificados verificables con QR', bodyClass: 'landing',
+    fullTitle: 'CertiAval: diplomas y certificados verificables con QR',
+    description: 'Emite diplomas, certificados y constancias con tu marca y código QR. Envíalos por correo y deja que cualquiera compruebe en segundos que son auténticos.',
+    head: `<meta property="og:type" content="website">
+<meta property="og:title" content="CertiAval: diplomas y certificados verificables con QR">
+<meta property="og:description" content="Emite documentos con tu marca y un QR que cualquiera verifica en segundos.">
+<meta property="og:url" content="${BASE_URL}/">${jsonLd({ '@context': 'https://schema.org', '@graph': [
+      { '@type': 'WebSite', '@id': `${BASE_URL}/#web`, name: 'CertiAval', alternateName: 'certiaval.com', url: `${BASE_URL}/`, inLanguage: 'es-MX' },
+      { '@type': 'Organization', '@id': `${BASE_URL}/#org`, name: 'CertiAval', url: `${BASE_URL}/`, logo: `${BASE_URL}/public/brand/logo.svg`,
+        description: 'Plataforma para emitir y verificar diplomas, certificados y constancias con código QR.' },
+    ] })}`,
     scripts: `<script type="module" src="/public/build/landing.js?v=${ASSET_V}"></script>`,
     body: `
 <section class="l-hero">
@@ -316,7 +326,7 @@ function contact(plans, form = {}, flash = null) {
 }
 
 function login({ next = '', email = '', error = '' } = {}) {
-  return layout({ title: 'Entrar', bodyClass: 'auth-page', body: `
+  return layout({ title: 'Entrar', index: false, bodyClass: 'auth-page', body: `
 <div class="auth-card panel">
   <div class="auth-brand">${LOGO_MARK('lg')}<h1>Entrar a CertiAval</h1><p class="muted">Panel para empresas emisoras.</p></div>
   ${error ? `<p class="alert bad">${esc(error)}</p>` : ''}

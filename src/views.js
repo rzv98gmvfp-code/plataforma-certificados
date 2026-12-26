@@ -3,7 +3,7 @@ const { signersFor } = require('./db');
 const { hoursLabel, esc, formatDate, maskEmail, shareLinks, hasLogo, BASE_URL, SIGNATURE_FONTS, SIGNATURE_COLORS, signatureFont, signatureColor, signatureKind } = require('./util');
 
 const { LOGO_MARK } = require('./brand');
-const { layout, setViewer, getViewer, alert, ASSET_V } = require('./layout');
+const { layout, setViewer, getViewer, setPath, jsonLd, alert, ASSET_V } = require('./layout');
 // Identifica los borradores guardados en el navegador por usuario (dos personas en la misma computadora no se mezclan)
 const draftUser = () => `u${(getViewer() || {}).id || 0}`;
 const site = require('./views-site');
@@ -41,9 +41,21 @@ function entityProfile(e, { stats, programs, clients }) {
   const head = `<meta property="og:type" content="profile">
 <meta property="og:title" content="${esc(`${e.name} · Entidad emisora verificada`)}">
 <meta property="og:description" content="${esc(e.tagline || `Diplomas y certificados de ${e.name}, verificables con código QR.`)}">
-${logoUrl(e) ? `<meta property="og:image" content="${esc(BASE_URL + logoUrl(e))}">` : ''}`;
+${logoUrl(e) ? `<meta property="og:image" content="${esc(BASE_URL + logoUrl(e))}">` : ''}${jsonLd({
+    '@context': 'https://schema.org', '@type': 'Organization', name: e.name,
+    ...(e.legal_name && e.legal_name !== e.name ? { legalName: e.legal_name } : {}),
+    url: e.website || `${BASE_URL}/entidades/${e.slug}`, ...(logoUrl(e) ? { logo: BASE_URL + logoUrl(e) } : {}),
+    ...(e.tagline ? { slogan: e.tagline } : {}), ...(e.linkedin_url ? { sameAs: [e.linkedin_url] } : {}),
+    ...(e.city ? { address: { '@type': 'PostalAddress', addressLocality: e.city } } : {}),
+  })}`;
+  // Descripción para buscadores: qué se puede hacer aquí (verificar), no el texto promocional de la empresa
+  const who = e.legal_name && e.legal_name !== e.name ? `${e.name} (${e.legal_name})` : e.name;
+  const progs = (programs || []).slice(0, 2).map((p) => p.course).join(', ');
+  let seoDesc = `Verifica los diplomas y certificados que emite ${who}${progs ? `, como ${progs}` : ''}. Confirma cualquier documento con su folio o código QR.`;
+  if (seoDesc.length > 160) seoDesc = `Verifica los diplomas y certificados que emite ${who}. Confirma cualquier documento con su folio o código QR.`;
   return layout({
-    title: `${e.name} · Perfil de entidad emisora`, head, bodyClass: 'profile-page',
+    title: `${e.name} · Perfil de entidad emisora`, fullTitle: `${e.name}: diplomas y certificados verificables · CertiAval`,
+    description: seoDesc, head, bodyClass: 'profile-page',
     scripts: `<script type="module" src="/public/build/profile.js?v=${ASSET_V}"></script>`,
     body: `
 <section class="p-hero" data-hero data-props="${esc(JSON.stringify(heroProps))}" style="--c:${esc(e.color)};--a:${esc(accent)}">
@@ -120,7 +132,7 @@ function certificatePage(cert, entity, { signatureOk, flash, smtpReady }) {
 <meta property="og:description" content="${esc(`${cert.type} ${/a$/i.test(cert.type) ? 'emitida' : 'emitido'} por ${entity.name}. Folio ${cert.code}. Verificable en línea.`)}">
 <meta property="og:url" content="${esc(links.url)}">${img ? `\n<meta property="og:image" content="${esc(img)}">` : ''}
 <meta name="twitter:card" content="summary">`;
-  return layout({ title: `${cert.type} · ${cert.recipient_name} · ${entity.name}`, head, bodyClass: 'cert-page', body: `
+  return layout({ title: `${cert.type} · ${cert.recipient_name} · ${entity.name}`, index: false, head, bodyClass: 'cert-page', body: `
 ${flash ? `<p class="alert ${flash.ok ? 'ok' : 'bad'}">${esc(flash.msg)}</p>` : ''}
 <section class="status ${valid ? 'ok' : 'bad'}">
   <div class="status-icon">${valid ? '✓' : '✕'}</div>
@@ -172,7 +184,7 @@ ${flash ? `<p class="alert ${flash.ok ? 'ok' : 'bad'}">${esc(flash.msg)}</p>` : 
 
 function notFound(code, { kind = 'folio' } = {}) {
   if (kind !== 'folio') {
-    return layout({ title: 'Página no encontrada', body: `
+    return layout({ title: 'Página no encontrada', index: false, body: `
 <section class="nf"><span class="nf-icon">?</span><h1>No encontramos esta página</h1>
 <p class="muted">Puede que el enlace haya cambiado. Vuelve al inicio o verifica un documento con su folio.</p>
 <p class="nf-actions"><a class="btn primary" href="/">Ir al inicio</a><a class="btn" href="/verificar">Verificar un documento</a></p></section>` });
@@ -182,7 +194,7 @@ function notFound(code, { kind = 'folio' } = {}) {
   if (/[OIL01]/.test(c.split('-').slice(2).join(''))) tips.push('Los folios nunca llevan <b>O</b>, <b>I</b>, <b>L</b>, <b>0</b> ni <b>1</b> después del año: revisa esos caracteres en el documento.');
   tips.push('Si tienes el documento a la mano, escanea su código QR: es lo más rápido y no hay errores de captura.');
   tips.push('Si el documento se emitió hace poco y sigue sin aparecer, pide a la empresa emisora que confirme el folio.');
-  return layout({ title: 'Folio no encontrado', nav: 'verificar', scripts: `<script type="module" src="/public/build/site.js?v=${ASSET_V}"></script>`, body: `
+  return layout({ title: 'Folio no encontrado', index: false, nav: 'verificar', scripts: `<script type="module" src="/public/build/site.js?v=${ASSET_V}"></script>`, body: `
 <section class="nf">
   <span class="nf-icon bad">✕</span>
   <h1>No encontramos el folio <code>${esc(c)}</code></h1>
