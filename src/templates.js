@@ -444,6 +444,18 @@ const nameBase = (nf) => (nf.script ? 266 : 264);
 const nameTop = (nf, size) => nameBase(nf) - nf.pdfA * size;        // PDF
 const nameTopWeb = (nf, size) => nameBase(nf) - nf.k * size;        // vista web
 
+// ---------- Logo con el nombre de la empresa al lado ----------
+// Para empresas cuyo logo es solo un símbolo: logo a la izquierda y nombre a la derecha, centrados juntos.
+// measure(size) = ancho del nombre en Helvetica-Bold a ese tamaño (lo da el PDF o el medidor de la web).
+const LOCKUP = { h: 62, gap: 14, size: 28, min: 14, maxW: 520, maxLogo: 190 };
+function logoLockup(ratio, measure, { cx, x1, left }) {
+  const L = TYPO.logo, lw = Math.min(LOCKUP.h * (ratio || 1), LOCKUP.maxLogo);
+  let size = LOCKUP.size;
+  while (lw + LOCKUP.gap + measure(size) > LOCKUP.maxW && size > LOCKUP.min) size--;
+  const tw = measure(size), total = lw + LOCKUP.gap + tw, sx = left ? x1 : cx - total / 2;
+  return { x: sx, y: L.y + (L.h - LOCKUP.h) / 2, lw, lh: LOCKUP.h, total, tx: sx + lw + LOCKUP.gap, size, tw, mid: L.y + L.h / 2 };
+}
+
 // ---------- Pie del documento: firmas, QR y fecha ----------
 // El QR va en la esquina inferior derecha, lo más abajo que permite el marco de cada diseño (inset).
 // Las firmas (1 o 2) usan el espacio a su izquierda; la fecha de expedición va en el pie, debajo de las firmas.
@@ -512,4 +524,4 @@ function bodySegments(cert) {
   return out;
 }
 
-module.exports = { DEFAULT_INTRO, INTRO_SUGGESTIONS, cleanIntro, introText, BODY_MAX, bodySegments, TYPO, derivedCss, mix, GRADS, BODY_DY, DEFAULT_LEAD, LEAD_SUGGESTIONS, cleanLead, leadText, NAME_FONTS, isNameFont, nameFontKey, nameTop, nameTopWeb, nameBase, footerLayout, sigScale, W, H, PALETTES, LAYOUTS, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, resolveTemplate, decoSvg };
+module.exports = { DEFAULT_INTRO, INTRO_SUGGESTIONS, cleanIntro, introText, BODY_MAX, bodySegments, TYPO, derivedCss, mix, GRADS, BODY_DY, DEFAULT_LEAD, LEAD_SUGGESTIONS, cleanLead, leadText, NAME_FONTS, isNameFont, nameFontKey, nameTop, nameTopWeb, nameBase, logoLockup, footerLayout, sigScale, W, H, PALETTES, LAYOUTS, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, resolveTemplate, decoSvg };

@@ -124,7 +124,7 @@ function landing({ entities, stats, plans }) {
 
 ${entities.length ? `<section class="l-section" id="empresas" data-reveal>
   <p class="kicker">Empresas emisoras</p><h2>Ellas ya emiten con CertiAval</h2>
-  <div class="marquee"><div class="marquee-track" data-marquee>${entities.map((e) => `<a class="client" href="/entidades/${encodeURIComponent(e.slug)}" title="${esc(e.name)}">${entityLogo(e)}</a>`).join('')}</div></div>
+  <div class="marquee"><div class="marquee-track" data-marquee>${entities.map((e) => `<a class="client${e.show_name && hasLogo(e) ? ' with-name' : ''}" href="/entidades/${encodeURIComponent(e.slug)}" title="${esc(e.name)}">${entityLogo(e)}${e.show_name && hasLogo(e) ? `<span>${esc(e.name)}</span>` : ''}</a>`).join('')}</div></div>
 </section>` : ''}
 
 <section class="l-section l-split" data-reveal>

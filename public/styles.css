@@ -651,3 +651,9 @@ table.docs tr.sel td { background:#f5f3ff; }
 .pill.warn { background:#fff4d6; color:#7a5200; }
 @media (max-width:520px) { .form label.plan-opt { grid-template-columns:auto minmax(0,1fr); } .plan-price { grid-column:2; text-align:left; } }
 label button[data-insert-hours] { display:inline-flex; justify-self:start; width:auto; padding:6px 12px; font-size:13px; }
+.client.with-name { width:auto; min-width:180px; max-width:300px; gap:12px; padding:14px 18px; }
+.client.with-name img { height:100%; width:auto; max-width:72px; flex:none; }
+.client.with-name span { white-space:nowrap; font-size:16px; letter-spacing:-.2px; text-align:left; }
+.client.with-name:hover span { color:var(--ink); }
+.c-lockup { display:flex; align-items:center; } .c-lockup img { max-width:none; max-height:none; object-fit:contain; flex:none; }
+.c-lockup .logo-text { font-family:Helvetica, Arial, sans-serif; font-weight:700; line-height:1; white-space:nowrap; }

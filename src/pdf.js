@@ -4,7 +4,7 @@ const QRCode = require('qrcode');
 const path = require('path');
 const { signersFor } = require('./db');
 const { hoursLabel, formatDate, certUrl, logoPath, hasLogo, SIGNATURE_FONTS, FONTS_DIR, signatureFont, signaturePath, signatureKind, signatureColor } = require('./util');
-const { introText, bodySegments, TYPO, GRADS, leadText, resolveTemplate, NAME_FONTS, nameFontKey, nameTop, footerLayout, sigScale } = require('./templates');
+const { introText, bodySegments, TYPO, GRADS, leadText, resolveTemplate, NAME_FONTS, nameFontKey, nameTop, logoLockup, footerLayout, sigScale } = require('./templates');
 
 async function qrPng(code, color = '#111111') {
   // ?o=qr permite contar en el tablero cuántas consultas llegan por escanear el QR
@@ -100,7 +100,15 @@ async function drawCert(doc, cert, entity) {
   // Logo
   const LG = TYPO.logo;
   if (hasLogo(entity)) {
-    doc.image(logoPath(entity), left ? x1 : cx - LG.w / 2, LG.y, { fit: [LG.w, LG.h], align: left ? 'left' : 'center', valign: 'center' });
+    if (entity.show_name) { // logo + nombre de la empresa al lado
+      const img = doc.openImage(logoPath(entity));
+      const k = logoLockup(img.width / img.height, (sz) => doc.font('Helvetica-Bold').fontSize(sz).widthOfString(entity.name), { cx, x1, left });
+      doc.image(img, k.x, k.y, { fit: [k.lw, k.lh], align: 'center', valign: 'center' });
+      doc.font('Helvetica-Bold').fontSize(k.size).fillColor(T.titleInk ? dark : C)
+        .text(entity.name, k.tx, k.mid - 0.358 * k.size, { lineBreak: false });
+    } else {
+      doc.image(logoPath(entity), left ? x1 : cx - LG.w / 2, LG.y, { fit: [LG.w, LG.h], align: left ? 'left' : 'center', valign: 'center' });
+    }
   } else {
     doc.font('Helvetica-Bold').fontSize(24).fillColor(C).text(entity.name, x1, LG.y + 24, { width: bw, align: left ? 'left' : 'center' });
   }

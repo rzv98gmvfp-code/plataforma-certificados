@@ -2,8 +2,8 @@
 // Lo usan la página de verificación, la corrección de documentos y la galería de plantillas.
 const PDFDocument = require('pdfkit');
 const path = require('path');
-const { esc, certUrl, hoursLabel, formatDate, hasLogo, SIGNATURE_FONTS, FONTS_DIR, signatureFont, signatureKind, signatureColor } = require('./util');
-const { introText, bodySegments, TYPO, derivedCss, leadText, resolveTemplate, decoSvg, W, H, LAYOUTS, PALETTES, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, NAME_FONTS, nameFontKey, nameTop, nameTopWeb, nameBase, footerLayout, sigScale } = require('./templates');
+const { logoPath, esc, certUrl, hoursLabel, formatDate, hasLogo, SIGNATURE_FONTS, FONTS_DIR, signatureFont, signatureKind, signatureColor } = require('./util');
+const { introText, bodySegments, TYPO, derivedCss, leadText, resolveTemplate, decoSvg, W, H, LAYOUTS, PALETTES, TEMPLATES, DEFAULT_TEMPLATE, isTemplate, NAME_FONTS, nameFontKey, nameTop, nameTopWeb, nameBase, logoLockup, footerLayout, sigScale } = require('./templates');
 
 // Documento solo para medir textos con las mismas fuentes del PDF
 const meter = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 0 });
@@ -15,9 +15,27 @@ function fit(font, text, size, maxW, min) {
   return { size, width: meter.widthOfString(String(text || '')) };
 }
 
+// Proporción del logo (ancho / alto), leída una vez por archivo
+const ratios = new Map();
+const logoRatio = (e) => {
+  const f = logoPath(e);
+  if (!ratios.has(f)) { try { const im = meter.openImage(f); ratios.set(f, im.width / im.height); } catch { ratios.set(f, 1); } }
+  return ratios.get(f);
+};
 const u = (n) => `calc(var(--u) * ${+n.toFixed(2)})`;
 const box = (x, y, w, extra = '') => `style="left:${u(x)};top:${u(y)};width:${u(w)};${extra}"`;
 
+function logoBlock(entity, T, g) {
+  const LG = TYPO.logo, src = logoUrl(entity);
+  if (src && entity.show_name) {
+    const k = logoLockup(logoRatio(entity), (sz) => fit('Helvetica-Bold', entity.name, sz, 1e6, sz).width, g);
+    return `<div class="c-logo c-lockup" ${box(k.x, k.y, k.total + 4, `height:${u(k.lh)}`)}><img src="${src}" alt="Logo de ${esc(entity.name)}" style="width:${u(k.lw)};height:${u(k.lh)}">`
+      + `<span class="logo-text" style="margin-left:${u(k.tx - k.x - k.lw)};font-size:${u(k.size)};color:${T.titleInk ? 'var(--ink)' : 'var(--p)'}">${esc(entity.name)}</span></div>`;
+  }
+  return `<div class="c-logo" ${box(g.left ? g.x1 : g.cx - LG.w / 2, LG.y, LG.w, `height:${u(LG.h)};justify-content:${g.left ? 'flex-start' : 'center'}`)}>${src
+    ? `<img src="${src}" alt="Logo de ${esc(entity.name)}">`
+    : `<span class="logo-text" style="color:var(--p);font-size:${u(24)}">${esc(entity.name)}</span>`}</div>`;
+}
 const logoUrl = (e) => (hasLogo(e) ? `/logos/${encodeURIComponent(e.logo_file)}` : null);
 const signatureUrl = (s) => `/logos/${encodeURIComponent(s.signature_file)}`;
 
@@ -69,9 +87,7 @@ function certificateArt(cert, entity, { signers = [], templateId, qrSrc } = {}) 
   const rw = left ? Math.min(bw, TYPO.rule.w + 60) : TYPO.rule.w;
   return `<div class="cert tpl tpl-${T.layout}${T.brand ? ' pal-marca' : ''}" style="${vars}" data-template="${T.id}">
   ${decoSvg(T)}
-  <div class="c-logo" ${box(left ? x1 : cx - LG.w / 2, LG.y, LG.w, `height:${u(LG.h)};justify-content:${left ? 'flex-start' : 'center'}`)}>${logoUrl(entity)
-    ? `<img src="${logoUrl(entity)}" alt="Logo de ${esc(entity.name)}">`
-    : `<span class="logo-text" style="color:var(--p);font-size:${u(24)}">${esc(entity.name)}</span>`}</div>
+  ${logoBlock(entity, T, { cx, x1, left })}
   <div class="c-t c-title t-${T.title}" ${box(x1, TYPO.title.y, bw, `${al};font-size:${u(titleSize)};letter-spacing:${u(titleSp)};color:${T.titleInk ? 'var(--ink)' : 'var(--p)'}`)} data-f="type">${esc(cert.type.toUpperCase())}</div>
   <div class="c-t c-muted" ${box(x1, TYPO.intro.y, bw, `${al};font-size:${u(TYPO.intro.size)}`)} data-f="intro" data-entity="${esc(entity.name)}">${esc(introText(cert, entity))}</div>
   <div class="c-t c-name n-${nk}" ${box(x1, nameY, bw, `${al};font-size:${u(nameSize)};color:var(--${T.nameColor});${nameCss}`)} data-f="name" data-by="${nameBase(NF)}" data-k="${NF.k}">${esc(cert.recipient_name)}</div>
