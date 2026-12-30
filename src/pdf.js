@@ -100,7 +100,7 @@ async function drawCert(doc, cert, entity) {
   // Logo
   const LG = TYPO.logo;
   if (hasLogo(entity)) {
-    if (entity.show_name) { // logo + nombre de la empresa al lado
+    if (entity.show_name_cert) { // logo + nombre de la empresa al lado
       const img = doc.openImage(logoPath(entity));
       const k = logoLockup(img.width / img.height, (sz) => doc.font('Helvetica-Bold').fontSize(sz).widthOfString(entity.name), { cx, x1, left });
       doc.image(img, k.x, k.y, { fit: [k.lw, k.lh], align: 'center', valign: 'center' });

@@ -27,7 +27,7 @@ const box = (x, y, w, extra = '') => `style="left:${u(x)};top:${u(y)};width:${u(
 
 function logoBlock(entity, T, g) {
   const LG = TYPO.logo, src = logoUrl(entity);
-  if (src && entity.show_name) {
+  if (src && entity.show_name_cert) {
     const k = logoLockup(logoRatio(entity), (sz) => fit('Helvetica-Bold', entity.name, sz, 1e6, sz).width, g);
     return `<div class="c-logo c-lockup" ${box(k.x, k.y, k.total + 4, `height:${u(k.lh)}`)}><img src="${src}" alt="Logo de ${esc(entity.name)}" style="width:${u(k.lw)};height:${u(k.lh)}">`
       + `<span class="logo-text" style="margin-left:${u(k.tx - k.x - k.lw)};font-size:${u(k.size)};color:${T.titleInk ? 'var(--ink)' : 'var(--p)'}">${esc(entity.name)}</span></div>`;

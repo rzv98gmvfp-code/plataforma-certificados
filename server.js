@@ -527,7 +527,7 @@ function entityFields(b, files = {}, isAdmin = false) {
     tagline: String(b.tagline || '').trim().slice(0, 80) || null, about: String(b.about || '').trim().slice(0, 1200) || null,
     linkedin_url: String(b.linkedin_url || '').trim() || null,
     accent_color: /^#[0-9a-f]{6}$/i.test(b.accent_color || '') ? b.accent_color : null,
-    show_name: b.show_name ? 1 : 0,
+    show_name: b.show_name ? 1 : 0, show_name_cert: b.show_name_cert ? 1 : 0,
   };
   if (isAdmin) {
     e.active = b.active ? 1 : 0;

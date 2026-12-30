@@ -82,7 +82,7 @@ CREATE TABLE IF NOT EXISTS email_log (
   if (!certCols.includes('template')) db.exec('ALTER TABLE certificates ADD COLUMN template TEXT');
   if (!cols.includes('default_template')) db.exec('ALTER TABLE entities ADD COLUMN default_template TEXT');
   // Perfil público de la entidad
-  for (const [col, type] of [['tagline', 'TEXT'], ['about', 'TEXT'], ['linkedin_url', 'TEXT'], ['accent_color', 'TEXT'], ['show_name', 'INTEGER DEFAULT 0']]) {
+  for (const [col, type] of [['tagline', 'TEXT'], ['about', 'TEXT'], ['linkedin_url', 'TEXT'], ['accent_color', 'TEXT'], ['show_name', 'INTEGER DEFAULT 0'], ['show_name_cert', 'INTEGER DEFAULT 0']]) {
     if (!cols.includes(col)) db.exec(`ALTER TABLE entities ADD COLUMN ${col} ${type}`);
   }
   db.exec(`CREATE TABLE IF NOT EXISTS clients (
@@ -257,8 +257,8 @@ function createEntity(e) {
     e.contact_email || null, e.logo_file || null, e.color || '#1f3a8a', e.signer_name || null, e.signer_title || null,
     e.linkedin_org_id || null, e.city || null, e.active === 0 ? 0 : 1, e.signature_mode || 'generated',
     e.signature_file || null, e.signature_font || 'great-vibes');
-  if (e.tagline || e.about || e.linkedin_url || e.accent_color || e.show_name) {
-    updateEntity(r.lastInsertRowid, { tagline: e.tagline, about: e.about, linkedin_url: e.linkedin_url, accent_color: e.accent_color, show_name: e.show_name });
+  if (e.tagline || e.about || e.linkedin_url || e.accent_color || e.show_name || e.show_name_cert) {
+    updateEntity(r.lastInsertRowid, { tagline: e.tagline, about: e.about, linkedin_url: e.linkedin_url, accent_color: e.accent_color, show_name: e.show_name, show_name_cert: e.show_name_cert });
   }
   return q.entity(r.lastInsertRowid);
 }
@@ -268,10 +268,10 @@ function updateEntity(id, e) {
   const m = { ...cur, ...e };
   db.prepare(`UPDATE entities SET name=?, prefix=?, legal_name=?, website=?, contact_email=?, logo_file=?, color=?,
       signer_name=?, signer_title=?, linkedin_org_id=?, city=?, active=?, signature_mode=?, signature_file=?,
-      signature_font=?, tagline=?, about=?, linkedin_url=?, accent_color=?, show_name=?, plan_id=?, plan_until=? WHERE id=?`)
+      signature_font=?, tagline=?, about=?, linkedin_url=?, accent_color=?, show_name=?, show_name_cert=?, plan_id=?, plan_until=? WHERE id=?`)
     .run(m.name, m.prefix, m.legal_name, m.website, m.contact_email, m.logo_file, m.color, m.signer_name,
       m.signer_title, m.linkedin_org_id, m.city, m.active ? 1 : 0, m.signature_mode || 'generated', m.signature_file || null,
-      m.signature_font || 'great-vibes', m.tagline || null, m.about || null, m.linkedin_url || null, m.accent_color || null, m.show_name ? 1 : 0, m.plan_id || null, m.plan_until || null, id);
+      m.signature_font || 'great-vibes', m.tagline || null, m.about || null, m.linkedin_url || null, m.accent_color || null, m.show_name ? 1 : 0, m.show_name_cert ? 1 : 0, m.plan_id || null, m.plan_until || null, id);
   return q.entity(id);
 }
 

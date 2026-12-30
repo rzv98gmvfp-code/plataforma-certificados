@@ -492,7 +492,11 @@ function adminEntities(entities, flash, signersByEntity = {}, clientsByEntity = 
     <div class="cols"><label>Color de acento<input type="color" name="accent_color" value="${esc(e ? e.accent_color || '#14b8a6' : '#14b8a6')}"></label><span></span></div>
     <div class="cols"><label>Color de marca<input type="color" name="color" value="${esc(e ? e.color : '#1f3a8a')}"></label>
     <label>Logo (PNG o JPG)<input type="file" name="logo" accept="image/png,image/jpeg"></label></div>
-    <label class="check"><input type="checkbox" name="show_name" value="1" ${e && e.show_name ? 'checked' : ''}> Mostrar el nombre de la empresa junto al logo (útil si el logo es solo un símbolo). Aplica a la portada y a los diplomas.</label>
+    <fieldset class="sigset"><legend>Nombre junto al logo</legend>
+      <p class="muted tiny">Útil si el logo es solo un símbolo y no incluye el nombre de la empresa.</p>
+      <label class="check"><input type="checkbox" name="show_name" value="1" ${e && e.show_name ? 'checked' : ''}> En la portada de CertiAval («Ellas ya emiten con CertiAval»)</label>
+      <label class="check"><input type="checkbox" name="show_name_cert" value="1" ${e && e.show_name_cert ? 'checked' : ''}> En los diplomas, certificados y constancias</label>
+    </fieldset>
     ${isAdmin ? `<fieldset class="sigset"><legend>Plan y estado (solo administrador)</legend>
       <div class="cols"><label>Plan<select name="plan_id"><option value="">Sin plan (sin límites)</option>${plans.map((p) => `<option value="${p.id}" ${e && e.plan_id === p.id ? 'selected' : ''}>${esc(p.name)}${p.doc_limit ? ` · ${p.doc_limit} docs/${esc(p.period)}` : ' · ilimitado'}</option>`).join('')}</select></label>
       <label>Pagado hasta (opcional)<input type="date" name="plan_until" value="${esc(e ? e.plan_until || '' : '')}"></label></div>
