@@ -151,8 +151,11 @@ No se cuentan las visitas con sesión iniciada ni las de robots. No se guarda la
 
 Each company pays or renews its plan from the panel ("Mi plan" → "Pagar o renovar plan"). It pays on dLocal's secure page with card, OXXO or SPEI (Payins API, `REDIRECT` flow), so no card data passes through this server.
 
-- **Environment variables** (only on the server, never in the repository): `DLOCAL_X_LOGIN`, `DLOCAL_X_TRANS_KEY`, `DLOCAL_SECRET_KEY` and, optionally, `DLOCAL_ENV=sandbox` for testing (by default it charges in production).
-- **IP allowlist:** dLocal only accepts requests from registered IPs. The server's outbound IP is shown in "Pagos" → "Conexión con dLocal" → "Consultar".
+- **Environment variables** (only on the server, never in the repository). Two dLocal products are supported:
+  - **dLocal Go** (API Key and Secret key in its dashboard): `DLOCAL_API_KEY` and `DLOCAL_SECRET_KEY`. Bearer authentication; notifications carry only `payment_id` and are signed with HMAC-SHA256 of API key + body.
+  - **dLocal Payins** (X-Login, X-Trans-Key and Secret key): `DLOCAL_X_LOGIN`, `DLOCAL_X_TRANS_KEY` and `DLOCAL_SECRET_KEY`. If `DLOCAL_X_LOGIN` is set, this product is used.
+  - Optionally `DLOCAL_ENV=sandbox` with sandbox keys (by default it charges in production).
+- **IP allowlist:** dLocal Payins only accepts requests from registered IPs. The server's outbound IP is shown in "Pagos" → "Conexión con dLocal" → "Consultar".
 - **Notifications:** `POST /pagos/dlocal/aviso`. Each notification is processed like this:
   - The `V2-HMAC-SHA256` signature is verified.
   - The payment is queried again from dLocal.

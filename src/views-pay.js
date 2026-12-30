@@ -58,11 +58,15 @@ function adminPayments({ payments, isAdmin, dlocal, notifyUrl, flash, entities }
   return layout({ admin: true, active: 'pagos', title: 'Pagos', body: `
 <div class="row between"><h1>${isAdmin ? 'Pagos' : 'Mi plan y pagos'}</h1>${entities.length ? '<a class="btn primary" href="/admin/pagar">Pagar o renovar plan</a>' : ''}</div>
 ${alert(flash)}
-${isAdmin ? `<details class="panel" ${dlocal.ready ? '' : 'open'}><summary><b>Conexión con dLocal</b> ${dlocal.ready ? `<span class="pill ok">Activa · ${dlocal.mode === 'live' ? 'producción' : 'pruebas (sandbox)'}</span>` : '<span class="pill bad">Sin configurar</span>'}</summary>
+${isAdmin ? `<details class="panel" ${dlocal.ready ? '' : 'open'}><summary><b>Conexión con dLocal</b> ${dlocal.ready ? `<span class="pill ok">Activa · ${dlocal.product === 'go' ? 'dLocal Go · ' : ''}${dlocal.mode === 'live' ? 'producción' : 'pruebas (sandbox)'}</span>` : '<span class="pill bad">Sin configurar</span>'}</summary>
   <ol class="tiny">
-    <li>En Hostinger → sitio <b>certiaval.com</b> → Variables de entorno, agrega <code>DLOCAL_X_LOGIN</code>, <code>DLOCAL_X_TRANS_KEY</code> y <code>DLOCAL_SECRET_KEY</code> (y <code>DLOCAL_ENV=sandbox</code> solo para pruebas). No borres las variables que ya están.</li>
-    <li>En dLocal → Developers → Integration → <b>IP Whitelist</b>, agrega la IP de salida del servidor: <b data-server-ip>…</b> <button type="button" class="link" data-get-ip>Consultar</button></li>
-    <li>En dLocal, URL de notificaciones: <code>${esc(notifyUrl)}</code> (también se envía en cada pago).</li>
+    <li>En Hostinger → sitio <b>certiaval.com</b> → Variables de entorno, agrega las claves de tu panel de dLocal. No borres las variables que ya están.
+      <ul><li><b>dLocal Go</b> (API Key y Secret key): <code>DLOCAL_API_KEY</code> y <code>DLOCAL_SECRET_KEY</code>.</li>
+      <li><b>dLocal empresas</b> (X-Login, X-Trans-Key y Secret key): <code>DLOCAL_X_LOGIN</code>, <code>DLOCAL_X_TRANS_KEY</code> y <code>DLOCAL_SECRET_KEY</code>.</li>
+      <li>Solo para pruebas con claves de sandbox: <code>DLOCAL_ENV=sandbox</code>.</li></ul></li>
+    <li>Si tu cuenta pide lista de IP permitidas, agrega la IP de salida del servidor: <b data-server-ip>…</b> <button type="button" class="link" data-get-ip>Consultar</button></li>
+    <li>URL de notificaciones: <code>${esc(notifyUrl)}</code> (se envía en cada pago; no hace falta configurarla en dLocal).</li>
+  </ol>${dlocal.ready ? `<p class="tiny muted">Conectado con ${dlocal.product === 'go' ? 'dLocal Go' : 'dLocal (Payins)'}.</p>` : ''}
   </ol></details>` : ''}
 <div class="table-wrap"><table class="docs"><thead><tr><th>Fecha</th>${isAdmin ? '<th>Empresa</th>' : ''}<th>Plan</th><th>Monto</th><th>Método</th><th>Estado</th><th>Vigencia</th><th></th></tr></thead>
 <tbody>${payments.map((p) => `<tr><td>${esc(String(p.created_at).slice(0, 16))}<br><small class="muted"><code>${esc(p.order_id)}</code></small></td>${isAdmin ? `<td>${esc(p.entity_name)}</td>` : ''}

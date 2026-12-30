@@ -800,7 +800,7 @@ async function syncPayment(pay, data) {
 
 app.get('/admin/pagos', (req, res) => {
   const own = req.isAdmin ? null : req.user.entity_id;
-  res.send(V.adminPayments({ payments: q.payments(own), isAdmin: req.isAdmin, dlocal: { ready: dlocal.ready, mode: dlocal.MODE },
+  res.send(V.adminPayments({ payments: q.payments(own), isAdmin: req.isAdmin, dlocal: { ready: dlocal.ready, mode: dlocal.MODE, product: dlocal.PRODUCT },
     notifyUrl: `${BASE_URL}/pagos/dlocal/aviso`, flash: flashFrom(req), entities: payableEntities(req) }));
 });
 // IP pública de salida del servidor: dLocal solo acepta peticiones de IP registradas (Developers → Integration → IP Whitelist)
@@ -870,9 +870,10 @@ app.post('/pagos/dlocal/aviso', express.raw({ type: '*/*', limit: '100kb' }), as
   if (!dlocal.verifyNotification(req.headers, raw)) { console.warn('Aviso dLocal con firma inválida'); return res.status(401).send('firma inválida'); }
   let data;
   try { data = JSON.parse(raw); } catch { return res.status(400).send('json'); }
-  const pay = (data.id && q.paymentByDlocal(data.id)) || (data.order_id && q.paymentByOrder(data.order_id));
+  const dlId = data.id || data.payment_id; // Payins manda el pago; dLocal Go solo { payment_id }
+  const pay = (dlId && q.paymentByDlocal(String(dlId))) || (data.order_id && q.paymentByOrder(data.order_id));
   if (!pay) return res.status(200).send('ok'); // no es nuestro: se confirma para que no reintente
-  if (!pay.dlocal_id && data.id) D.updatePayment(pay.id, { dlocal_id: String(data.id) });
+  if (!pay.dlocal_id && dlId) D.updatePayment(pay.id, { dlocal_id: String(dlId) });
   try { await syncPayment(q.payment(pay.id)); res.status(200).send('ok'); }
   catch (e) { console.error('Aviso dLocal: no se pudo confirmar', pay.order_id, e.message); res.status(500).send('reintentar'); }
 });
