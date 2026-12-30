@@ -657,3 +657,15 @@ label button[data-insert-hours] { display:inline-flex; justify-self:start; width
 .client.with-name:hover span { color:var(--ink); }
 .c-lockup { display:flex; align-items:center; } .c-lockup img { max-width:none; max-height:none; object-fit:contain; flex:none; }
 .c-lockup .logo-text { font-family:Helvetica, Arial, sans-serif; font-weight:700; line-height:1; white-space:nowrap; }
+/* Mini perfil de ejemplo (sección "Para empresas") */
+.mock-profile { position:relative; }
+.mp-tag { position:absolute; top:-12px; right:18px; background:var(--ink, #111827); color:#fff; font-size:11px; font-weight:700; letter-spacing:.4px; padding:4px 10px; border-radius:999px; }
+.mp-hero { height:auto; min-height:150px; color:#fff; }
+.mp-hero .mp-logo { display:flex; align-items:center; justify-content:center; width:78px; height:40px; color:#0c1034; font-size:10px; font-weight:800; letter-spacing:.8px; }
+.mp-hero b { font-size:22px; letter-spacing:-.3px; }
+.mp-tagline { color:#e6da1d; font-weight:600; font-size:14px; }
+.mp-stats > div { border-radius:12px; background:#eef2ff; padding:12px 8px; text-align:center; display:flex; flex-direction:column; gap:2px; }
+.mp-stats b { font-size:20px; color:#1e1b4b; } .mp-stats div span { height:auto; background:none; border-radius:0; font-size:12px; color:var(--muted); }
+.mp-sub { margin:14px 0 0; font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.6px; }
+.mp-logos { margin-top:8px; } .mp-logos span { display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; color:#94a3b8; }
+@media (max-width:420px) { .mp-stats b { font-size:17px; } .mp-hero { padding:22px; } }

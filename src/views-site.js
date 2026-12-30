@@ -134,9 +134,11 @@ ${entities.length ? `<section class="l-section" id="empresas" data-reveal>
     ${(() => { const ex = entities.find((e) => e.slug === 'sprinteam') || entities[0]; // perfil de ejemplo: Sprinteam
       return ex ? `<a class="btn" href="/entidades/${encodeURIComponent(ex.slug)}">Ver el perfil de ${esc(ex.name)} →</a>` : ''; })()}</div>
   <div class="mock-profile" aria-hidden="true">
-    <div class="mp-hero"><span class="mp-logo"></span><span class="mp-line w60"></span><span class="mp-line w40 accent"></span></div>
-    <div class="mp-stats"><span></span><span></span><span></span></div>
-    <div class="mp-logos"><span></span><span></span><span></span><span></span></div>
+    <span class="mp-tag">Vista de ejemplo</span>
+    <div class="mp-hero"><span class="mp-logo">TU LOGO</span><b>Tu empresa</b><span class="mp-tagline">Tu lema aquí</span></div>
+    <div class="mp-stats"><div><b>1,240</b><span>Documentos</span></div><div><b>8,600</b><span>Horas</span></div><div><b>980</b><span>Personas</span></div></div>
+    <p class="mp-sub">Empresas con las que trabajamos</p>
+    <div class="mp-logos"><span>Cliente</span><span>Cliente</span><span>Cliente</span><span>Cliente</span></div>
   </div>
 </section>
 
